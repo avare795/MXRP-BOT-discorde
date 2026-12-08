@@ -493,7 +493,17 @@
     if (!settings.panels.length) list.append(element("p", "Aucun panneau publié sur ce serveur.", "context"));
   }
 
+  function ticketWorkspace(editing) {
+    byId("ticket-library").hidden = editing;
+    tickets.hidden = !editing;
+    byId("ticket-show-list").setAttribute("aria-pressed", String(!editing));
+    byId("ticket-show-editor").setAttribute("aria-pressed", String(editing));
+  }
+  byId("ticket-show-list").onclick = () => ticketWorkspace(false);
+  byId("ticket-show-editor").onclick = () => ticketWorkspace(true);
+
   function openTicketEditor(id) {
+    ticketWorkspace(true);
     select(tickets, "panel").value = id;
     ticketPanel(id);
     const input = select(tickets, "message");
@@ -618,6 +628,17 @@
     select(selfRolesForm, "text").focus();
   });
 
+  function roleWorkspace(editing) {
+    byId("roles-library").hidden = editing;
+    selfRolesForm.hidden = byId("roles-preview").hidden = !editing;
+    byId("roles-show-list").setAttribute("aria-pressed", String(!editing));
+    byId("roles-show-editor").setAttribute("aria-pressed", String(editing));
+    selfRolesSettings.classList.toggle("editing-panel", editing);
+  }
+  byId("roles-show-list").onclick = () => roleWorkspace(false);
+  byId("roles-show-editor").onclick = () => roleWorkspace(true);
+  byId("roles-new-panel").onclick = () => { roleWorkspace(true); byId("self-role-new").click(); };
+
   function selfRoleFields(panels, selected = "") {
     selfRoleEditor(panels.find(panel => panel.message === selected));
     const list = byId("self-role-panels");
@@ -631,6 +652,7 @@
       const modify = element("button", "Modifier", "quiet");
       modify.type = "button";
       modify.addEventListener("click", () => {
+        roleWorkspace(true);
         selfRoleEditor(panel);
         selfRoleFeedback("");
         select(selfRolesForm, "text").focus();

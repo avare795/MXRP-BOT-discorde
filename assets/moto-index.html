@@ -37,6 +37,39 @@
         <button class="primary" id="login-button">Se connecter</button></div>
       </form>
     </section>
+    <div id="dashboard-shell" class="dashboard-shell console-shell" hidden>
+      <div class="console-navigation">
+        <nav class="console-sections" aria-label="Espaces du tableau de bord">
+          <button type="button" class="quiet" data-nav="serveur" aria-pressed="true" aria-controls="nav-serveur">Serveur</button>
+          <button type="button" class="quiet" data-nav="moderation" aria-pressed="false" aria-controls="nav-moderation">Modération</button>
+          <button type="button" class="quiet" data-nav="outils" aria-pressed="false" aria-controls="nav-outils">Outils Discord</button>
+        </nav>
+        <nav id="navigation" aria-label="Tableau de bord">
+          <section id="nav-serveur" class="nav-group" aria-label="Serveur">
+            
+            <button class="quiet" id="announcement-tab" aria-pressed="true">Messages</button>
+            <button class="quiet" id="social-tab" aria-pressed="false">Réseaux sociaux</button>
+            <button class="quiet" id="members-tab" aria-pressed="false">Accueil et départs</button>
+            <button class="quiet" id="temp-voice-tab" aria-pressed="false">Vocaux temporaires</button>
+            <button class="quiet" id="stats-tab" aria-pressed="false">Statistiques</button>
+          </section>
+          <section id="nav-moderation" class="nav-group" aria-label="Modération" hidden>
+            
+            <button type="button" class="quiet" id="moderation-tab" aria-pressed="false">Actions de modération</button>
+            <button class="quiet" id="honeypot-tab" aria-pressed="false">Protections anti-spam</button>
+            <button class="quiet" id="logs-tab" aria-pressed="false">Journaux</button>
+            <button class="quiet" id="tickets-tab" aria-pressed="false">Tickets</button>
+            <button class="quiet" id="self-roles-tab" aria-pressed="false">Rôles à choisir</button>
+          </section>
+          <section id="nav-outils" class="nav-group" aria-labelledby="discord-tools-label" hidden>
+            <span id="discord-tools-label" class="sr-only">Outils Discord</span>
+            <button type="button" class="quiet" id="models-tab" aria-pressed="false">Modèles MX Bikes</button>
+            <button class="quiet" id="connections-tab" aria-pressed="false">Connexions MXRP</button>
+            <button class="quiet" id="commands-tab" aria-pressed="false">Commandes Discord</button>
+          </section>
+        </nav>
+      </div>
+      <div class="console-context">
     <section id="bot-overview" class="bot-overview" aria-label="État du bot Discord" hidden>
       <div>
         <h2 id="bot-overview-title">Connexion Discord</h2>
@@ -47,36 +80,7 @@
         <button id="bot-overview-configure" class="quiet" type="button" hidden>Ajouter le jeton Discord</button>
       </div>
     </section>
-    <div id="dashboard-shell" class="dashboard-shell" hidden>
-      <aside class="dashboard-sidebar">
-        <button type="button" class="quiet dashboard-menu-toggle" id="dashboard-menu-toggle" aria-expanded="false" aria-controls="navigation">
-          <span id="dashboard-menu-label">Messages</span><span aria-hidden="true">☰</span>
-        </button>
-        <nav id="navigation" aria-label="Tableau de bord">
-          <section class="nav-group" aria-label="Serveur">
-            <h2>Serveur</h2>
-            <button class="quiet" id="announcement-tab" aria-pressed="true">Messages</button>
-            <button class="quiet" id="social-tab" aria-pressed="false">Réseaux sociaux</button>
-            <button class="quiet" id="members-tab" aria-pressed="false">Accueil et départs</button>
-            <button class="quiet" id="temp-voice-tab" aria-pressed="false">Vocaux temporaires</button>
-            <button class="quiet" id="stats-tab" aria-pressed="false">Statistiques</button>
-          </section>
-          <section class="nav-group" aria-label="Modération">
-            <h2>Modération</h2>
-            <button type="button" class="quiet" id="moderation-tab" aria-pressed="false">Actions de modération</button>
-            <button class="quiet" id="honeypot-tab" aria-pressed="false">Protections anti-spam</button>
-            <button class="quiet" id="logs-tab" aria-pressed="false">Journaux</button>
-            <button class="quiet" id="tickets-tab" aria-pressed="false">Tickets</button>
-            <button class="quiet" id="self-roles-tab" aria-pressed="false">Rôles à choisir</button>
-          </section>
-          <section class="nav-group" aria-labelledby="discord-tools-label">
-            <h2 id="discord-tools-label">Outils Discord</h2>
-            <button type="button" class="quiet" id="models-tab" aria-pressed="false">Modèles MX Bikes</button>
-            <button class="quiet" id="connections-tab" aria-pressed="false">Connexions MXRP</button>
-            <button class="quiet" id="commands-tab" aria-pressed="false">Commandes Discord</button>
-          </section>
-        </nav>
-      </aside>
+      </div>
       <div class="dashboard-content">
     <div id="server-context-home"></div>
     <div id="server-context" class="panel server-context" hidden>
@@ -112,6 +116,10 @@
               <p id="template-required-rules" class="context" hidden>Team publie automatiquement le règlement, les tickets et le panneau de modération.</p>
             </details>
           </section>
+        <section id="template-structure" class="panel template-structure">
+          <h3>Structure du modèle</h3>
+          <div id="preview"></div>
+        </section>
         </div> 
         <section id="template-confirmation" class="panel" hidden>
           <h2>Vérifier le déploiement</h2>
@@ -127,10 +135,7 @@
           <p id="template-result-status" role="status"></p>
           <ul id="template-result-links"></ul>
         </section>
-        <section id="template-structure" class="panel template-structure">
-          <h3>Structure du modèle</h3>
-          <div id="preview"></div>
-        </section>
+
         </div>
         <section id="template-editor-shell" class="template-editor-shell" aria-labelledby="template-editor-title" hidden>
           <header class="template-editor-heading">
@@ -211,7 +216,7 @@
         <section class="panel"><h2>Journal MXRP</h2><ul id="moderation-journal"></ul></section>
       </section>
       <section id="host-settings-view" class="view" hidden>
-        <header class="template-heading"><h2>Réglages de MXRP BOT discorde</h2><span class="context">Version 0.13.0</span></header>
+        <header class="template-heading"><h2>Réglages de MXRP BOT discorde</h2><span class="context">Version 0.14.0</span></header>
         <form id="bot-token" class="panel settings-card">
           <h3>Bot Discord</h3>
           <p id="host-state" class="context" role="status"></p>
@@ -281,11 +286,15 @@
           </div>
           <button type="button" id="ticket-availability-toggle">Mettre en pause</button>
         </section>
-        <section class="panel">
+        <div class="local-switch" role="group" aria-label="Gestion des panneaux de tickets">
+          <button id="ticket-show-list" type="button" class="quiet" aria-pressed="true">Panneaux publiés</button>
+          <button id="ticket-show-editor" type="button" class="quiet" aria-pressed="false">Éditeur</button>
+        </div>
+        <section class="panel" id="ticket-library">
           <div class="toolbar"><h3>Panneaux de tickets publiés</h3><button type="button" id="ticket-new-panel" class="quiet">Créer un panneau</button></div>
           <div id="ticket-published-list" class="social-list"></div>
         </section>
-        <form id="configuration-tickets" class="ticket-editor">
+        <form id="configuration-tickets" class="ticket-editor" hidden>
           <section class="panel ticket-editor-copy">
             <h3>Panneau Discord</h3>
             <label>Panneau à modifier<select name="panel"><option value="">Nouveau panneau</option></select></label>
@@ -554,7 +563,12 @@
       <header class="template-heading"><h2>Rôles à choisir</h2><button id="open-captcha" type="button" class="quiet">Configurer le captcha</button></header>
       <p id="self-roles-empty" class="module-status" role="status">Choisissez un serveur Discord.</p>
       <div id="self-roles-settings" class="roles-workspace" hidden>
-        <form id="self-roles-form" class="panel roles-editor" novalidate>
+        <div class="local-switch roles-switch" role="group" aria-label="Gestion des panneaux de rôles">
+          <button id="roles-show-list" type="button" class="quiet" aria-pressed="true">Panneaux publiés</button>
+          <button id="roles-show-editor" type="button" class="quiet" aria-pressed="false">Éditeur et aperçu</button>
+          <button id="roles-new-panel" type="button" class="primary">Créer un panneau</button>
+        </div>
+        <form hidden id="self-roles-form" class="panel roles-editor" novalidate>
           <div class="roles-editor-section">
             <h3>Message du panneau</h3>
             <label for="self-role-channel">Salon de publication</label>
@@ -576,7 +590,7 @@
           <p class="context self-role-feedback" id="self-roles-feedback" role="status" aria-live="polite" hidden></p>
         </form>
         <aside class="roles-stack">
-          <section class="panel roles-preview">
+          <section id="roles-preview" class="panel roles-preview" hidden>
             <div class="roles-actions"><h3>Aperçu</h3><span id="self-role-preview-channel"></span></div>
             <div class="roles-preview-message">
               <div id="self-role-preview-text" class="editor-rendered"></div>
@@ -584,7 +598,7 @@
               <div id="self-role-preview-buttons"></div>
             </div>
           </section>
-          <section class="panel">
+          <section id="roles-library" class="panel">
             <h3>Panneaux publiés</h3>
             <div id="self-role-panels" class="roles-stack"></div>
           </section>
