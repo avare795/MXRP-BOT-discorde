@@ -129,5 +129,12 @@
   "Autoriser les fonctions du bot": "Habilitar funciones del bot",
   "Inviter le bot sur un serveur": "Invitar al bot a un servidor",
   "Appliquer un modèle et vérifier": "Aplicar una plantilla y verificar",
-  "Version": "Versión"
+  "Version": "Versión",
+  "Accueil": "Inicio",
+  "Retour à l’accueil": "Volver al inicio",
+  "Bots Discord": "Bots de Discord",
+  "Gérer les bots": "Gestionar bots",
+  "Serveurs gérés": "Servidores gestionados",
+  "Aucun serveur pour ce bot.": "Este bot no tiene servidores.",
+  "Gérer": "Gestionar"
 }

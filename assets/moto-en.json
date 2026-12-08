@@ -128,5 +128,12 @@
   "Récupérer le jeton": "Get the token",
   "Autoriser les fonctions du bot": "Enable bot capabilities",
   "Inviter le bot sur un serveur": "Invite the bot to a server",
-  "Appliquer un modèle et vérifier": "Apply a template and verify"
+  "Appliquer un modèle et vérifier": "Apply a template and verify",
+  "Accueil": "Home",
+  "Retour à l’accueil": "Back to home",
+  "Bots Discord": "Discord bots",
+  "Gérer les bots": "Manage bots",
+  "Serveurs gérés": "Managed servers",
+  "Aucun serveur pour ce bot.": "This bot has no servers.",
+  "Gérer": "Manage"
 }

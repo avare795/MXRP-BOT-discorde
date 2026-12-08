@@ -128,5 +128,12 @@
   "Récupérer le jeton": "Token abrufen",
   "Autoriser les fonctions du bot": "Bot-Funktionen aktivieren",
   "Inviter le bot sur un serveur": "Bot zu einem Server einladen",
-  "Appliquer un modèle et vérifier": "Vorlage anwenden und prüfen"
+  "Appliquer un modèle et vérifier": "Vorlage anwenden und prüfen",
+  "Accueil": "Startseite",
+  "Retour à l’accueil": "Zur Startseite",
+  "Bots Discord": "Discord-Bots",
+  "Gérer les bots": "Bots verwalten",
+  "Serveurs gérés": "Verwaltete Server",
+  "Aucun serveur pour ce bot.": "Dieser Bot hat keine Server.",
+  "Gérer": "Verwalten"
 }

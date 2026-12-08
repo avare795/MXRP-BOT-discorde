@@ -4,7 +4,7 @@ const dashboard = byId("dashboard");
 const serverContext = byId("configuration-guild");
 let activeLog = null;
 let busy = false;
-let section = sessionStorage.getItem("mxrp:after-bot-switch") || "announcement";
+let section = sessionStorage.getItem("mxrp:after-bot-switch") || "home";
 sessionStorage.removeItem("mxrp:after-bot-switch");
 let serverList = [];
 let serverListRequest;
@@ -48,6 +48,7 @@ async function loadBotProfiles() {
   }
   botProfiles.replaceChildren(...profiles.map(profile => new Option(profile.name, profile.id)));
   botProfiles.value = chosenBot;
+  renderHomeBots(profiles, current);
   byId("bot-profile-picker").hidden = false;
   byId("active-bot-name").textContent = current.name;
   byId("bot-count").textContent = profiles.length + " / 4";
@@ -68,6 +69,59 @@ async function loadBotProfiles() {
   }));
   return true;
 }
+function renderHomeBots(profiles, current) {
+  byId("home-server-bot").textContent = current.name;
+  byId("home-bots-list").replaceChildren(...profiles.map(profile => {
+    const active = profile.id === chosenBot;
+    const item = element("li", "");
+    const button = element("button", "", "home-list-row");
+    button.type = "button";
+    button.setAttribute("aria-current", String(active));
+    button.append(element("strong", profile.name), element("small", uiText(active ? "Bot actif" : "Sélectionner")));
+    button.onclick = () => switchBot(profile.id);
+    item.append(button);
+    return item;
+  }));
+}
+
+function renderHomeServers() {
+  byId("home-server-empty").hidden = serverList.length > 0;
+  byId("home-servers-list").replaceChildren(...serverList.map(guild => {
+    const item = element("li", "");
+    const button = element("button", "", "home-list-row");
+    button.type = "button";
+    button.append(element("strong", guild.name), element("small", uiText("Gérer")));
+    button.onclick = () => {
+      serverContext.value = guild.id;
+      byId("moderation-tab").click();
+      serverContext.dispatchEvent(new Event("change"));
+    };
+    item.append(button);
+    return item;
+  }));
+}
+
+function goHome() {
+  section = "home";
+  notice();
+  showSection(login.hidden ? section : null);
+  window.scrollTo(0, 0);
+  (login.hidden ? byId("home-title") : byId("password")).focus({preventScroll: true});
+}
+byId("brand-home").addEventListener("click", event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  goHome();
+});
+byId("home-tab").onclick = goHome;
+byId("home-logout").onclick = () => byId("logout").click();
+byId("home-manage-bots").onclick = () => byId("host-settings-tab").click();
+byId("home-connections").onclick = () => {
+  byId("host-settings-tab").click();
+  byId("connections-tab").click();
+};
+byId("home-refresh-servers").onclick = () => perform(() => loadServerList(true));
+
 byId("settings-bots-tab").onclick = () => showBotSettings("bots");
 byId("settings-guide-tab").onclick = () => showBotSettings("guide");
 byId("open-add-bot").onclick = () => {
@@ -369,7 +423,7 @@ byId("logout").addEventListener("click", () => perform(async () => {
   activeLog = null;
   byId("journal").hidden = true;
   byId("log").textContent = "";
-  section = "announcement";
+  section = "home";
   serverList = [];
   serverContext.value = "";
   await load();
@@ -405,6 +459,8 @@ let roleRequest = 0;
 let extraRequest = 0;
 
 function showSection(current) {
+  byId("home-view").hidden = current !== "home";
+  byId("home-tab").setAttribute("aria-pressed", String(current === "home"));
   byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
   byId("announcement").hidden = current !== "announcement";
   byId("tickets-view").hidden = current !== "tickets";
@@ -426,7 +482,7 @@ function showSection(current) {
   const serverPicker = byId("server-context");
   const serverSlot = byId(current === "models" ? "template-server-slot" : "server-context-home");
   if (serverPicker.parentElement !== serverSlot) serverSlot.append(serverPicker);
-  serverPicker.hidden = !current || ["announcement", "connections", "services", "host-settings"].includes(current);
+  serverPicker.hidden = !current || ["home", "announcement", "connections", "services", "host-settings"].includes(current);
   document.dispatchEvent(new CustomEvent("host:section", {detail: current}));
   byId("announcement-tab").setAttribute("aria-pressed", String(current === "announcement"));
   byId("tickets-tab").setAttribute("aria-pressed", String(current === "tickets"));
@@ -562,6 +618,7 @@ async function loadServerList(force = false) {
       "Choisis un serveur après avoir invité le bot. Actualise ensuite les salons.";
     const preferred = serverList.some(entry => entry.id === current) ? current : serverList.length === 1 ? serverList[0].id : "";
     populateGuilds(serverContext, preferred);
+    renderHomeServers();
     populateGuilds(guildSelect, guildSelect.value || serverContext.value);
     populateGuilds(extraGuild);
     byId("announcement-send").disabled = !guildSelect.value || !channelSelect.value;

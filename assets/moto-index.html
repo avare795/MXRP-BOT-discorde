@@ -27,10 +27,10 @@
           </select>
         </label>
       </div>
-      <div class="brand">
+      <a class="brand brand-home" id="brand-home" href="/" aria-label="Retour à l’accueil">
         <img class="brand-icon" src="/moto/logo.png" alt="" width="58" height="58">
         <div><h1>MXRP BOT discorde</h1><p class="context">Gestion Discord</p></div>
-      </div>
+      </a>
       <div class="page-header-tools">
       <div id="account-controls" class="actions" hidden>
         <label id="bot-profile-picker" class="profile-picker" hidden>Bot actif
@@ -42,7 +42,8 @@
     </header>
     <p id="notice" role="status" aria-live="polite" hidden></p>
     <section id="login" class="panel" hidden>
-      <h2 id="login-title">Connexion</h2>
+      <h2>Accueil</h2>
+      <h3 id="login-title">Connexion</h3>
       <p id="login-help"></p>
       <form>
         <label for="password">Mot de passe du tableau de bord</label>
@@ -66,6 +67,7 @@
           <span id="dashboard-menu-label">Messages</span><span aria-hidden="true">☰</span>
         </button>
         <nav id="navigation" aria-label="Tableau de bord">
+          <button type="button" class="quiet" id="home-tab" aria-pressed="false">Accueil</button>
           <section class="nav-group" aria-label="Serveur">
             <h2>Serveur</h2>
             <button class="quiet" id="announcement-tab" aria-pressed="true">Messages</button>
@@ -91,6 +93,27 @@
         </nav>
       </aside>
       <div class="dashboard-content">
+    <section id="home-view" hidden aria-labelledby="home-title">
+      <header class="template-heading home-heading">
+        <h2 id="home-title" tabindex="-1">Accueil</h2>
+        <div class="actions">
+          <button type="button" class="quiet" id="home-connections">Connexions</button>
+          <button type="button" class="quiet" id="home-logout">Déconnexion</button>
+        </div>
+      </header>
+      <div class="home-workspace">
+        <section class="panel" aria-labelledby="home-bots-heading">
+          <div class="home-card-heading"><h3 id="home-bots-heading">Bots Discord</h3><button type="button" class="quiet" id="home-manage-bots">Gérer les bots</button></div>
+          <ul id="home-bots-list" class="home-list"></ul>
+        </section>
+        <section class="panel" aria-labelledby="home-servers-heading">
+          <div class="home-card-heading"><h3 id="home-servers-heading">Serveurs gérés</h3><button type="button" class="quiet" id="home-refresh-servers">Actualiser</button></div>
+          <p id="home-server-bot" class="context"></p>
+          <p id="home-server-empty" class="context" role="status" hidden>Aucun serveur pour ce bot.</p>
+          <ul id="home-servers-list" class="home-list"></ul>
+        </section>
+      </div>
+    </section>
     <div id="server-context-home"></div>
     <div id="server-context" class="panel server-context" hidden>
       <label for="configuration-guild">Serveur Discord</label>
