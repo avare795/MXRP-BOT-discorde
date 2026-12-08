@@ -1005,3 +1005,11 @@ byId("first-run-guide").addEventListener("close", event => {
 for (const button of byId("first-run-guide").querySelectorAll("button")) {
   button.onclick = () => byId("first-run-guide").close(button.value);
 }
+
+
+const headerVersion = byId("panel-version");
+const floatingVersion = byId("floating-panel-version");
+const versionVisibility = new IntersectionObserver(([entry]) => {
+  floatingVersion.hidden = entry.isIntersecting || entry.boundingClientRect.top >= 0;
+});
+versionVisibility.observe(headerVersion);

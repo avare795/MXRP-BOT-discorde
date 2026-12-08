@@ -841,6 +841,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .bot-detail [role="status"]:empty { display: none; }
 .page-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-inline-start: auto; }
 .panel-version { order: 1; margin: 0; color: #bfbfbf; font-size: .79rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.floating-panel-version {
+  position: fixed;
+  inset-block-start: max(.6rem, env(safe-area-inset-top));
+  inset-inline-end: max(.6rem, env(safe-area-inset-right));
+  z-index: 4;
+  padding: .25rem .55rem;
+  background: #171717;
+  border: 1px solid #444;
+  border-radius: .2rem;
+  pointer-events: none;
+}
 @media (max-width: 640px) {
   .bot-workspace { grid-template-columns: minmax(0, 1fr); }
   .bot-detail { border-left: 0; border-top: 1px solid #393939; }
