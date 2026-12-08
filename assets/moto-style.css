@@ -840,6 +840,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .bot-detail form > button { justify-self: start; }
 .bot-detail [role="status"]:empty { display: none; }
 .page-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-inline-start: auto; }
+.header-language, .header-language select { margin: 0; }
+.header-language select { min-height: 2rem; padding: .3rem .5rem; }
 .panel-version { order: 1; margin: 0; color: #bfbfbf; font-size: .79rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .floating-panel-version {
   position: fixed;
@@ -856,4 +858,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .bot-workspace { grid-template-columns: minmax(0, 1fr); }
   .bot-detail { border-left: 0; border-top: 1px solid #393939; }
   .bot-directory .managed-bots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+}
+@media (max-width: 640px) {
+  .page-header { position: relative; }
+  .page-header .brand { max-width: calc(100% - 5.6rem); }
+  .page-header .header-language { position: absolute; inset-block-start: .1rem; inset-inline-end: 0; }
 }

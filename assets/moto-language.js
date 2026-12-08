@@ -1,6 +1,6 @@
 const interfaceLanguage = byId("interface-language");
 const languageKey = "mxrp:interface-language";
-const preferredLanguage = localStorage.getItem(languageKey) === "en" ? "en" : "fr";
+const preferredLanguage = localStorage.getItem(languageKey) === "fr" ? "fr" : "en";
 let interfaceStrings = {};
 function uiText(value) {
   return interfaceStrings[value] || value;

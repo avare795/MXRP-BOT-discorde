@@ -110,7 +110,7 @@ async function connect() {
 
 const builtInModels = new Set(["team", "boutique", "team-en", "boutique-en"]);
 const templateLanguage = byId("template-language");
-templateLanguage.value = localStorage.getItem("mxrp:template-language") === "en" ? "en" : "fr";
+templateLanguage.value = localStorage.getItem("mxrp:template-language") === "fr" ? "fr" : "en";
 
 function visibleModels() {
   return Object.entries(models).filter(([id, model]) => !builtInModels.has(id)

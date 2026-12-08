@@ -26,7 +26,6 @@ function showBotSettings(mode) {
   const connections = mode === "connections";
   const adding = mode === "add";
   byId("settings-bots").hidden = guide || connections;
-  byId("interface-language-panel").hidden = guide || connections;
   byId("connections-view").hidden = !connections;
   byId("connections-tab").setAttribute("aria-pressed", String(connections));
   byId("setup-guide").hidden = !guide;

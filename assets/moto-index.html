@@ -20,6 +20,9 @@
         <div><h1>MXRP BOT discorde</h1><p class="context">Gestion Discord</p></div>
       </div>
       <div class="page-header-tools">
+      <label class="header-language" for="interface-language"><span class="sr-only">Langue de l’interface</span>
+        <select id="interface-language"><option value="en">English</option><option value="fr">Français</option></select>
+      </label>
       <p class="panel-version">Version <span id="panel-version">{{MXRP_VERSION}}</span></p>
       <div id="account-controls" class="actions" hidden>
         <label id="bot-profile-picker" class="profile-picker" hidden>Bot actif
@@ -97,7 +100,7 @@
           <section class="panel template-library" aria-labelledby="template-library-title">
             <h3 id="template-library-title">Bibliothèque</h3>
             <select id="templates" aria-label="Modèle" hidden></select>
-            <label for="template-language">Langue des modèles</label><select id="template-language"><option value="fr">Français</option><option value="en">English</option></select>
+            <label for="template-language">Langue des modèles</label><select id="template-language"><option value="en">English</option><option value="fr">Français</option></select>
             <div id="template-cards" class="template-cards" role="group" aria-label="Modèles disponibles"></div>
             <div class="actions template-library-actions">
               <button type="button" class="quiet" id="duplicate">Personnaliser ce modèle</button>
@@ -234,7 +237,6 @@
         <ol id="connections-list"></ol>
       </div>
     </section>
-        <div class="panel interface-language" id="interface-language-panel"><label for="interface-language">Langue de l’interface</label><select id="interface-language"><option value="fr">Français</option><option value="en">English</option></select></div>
         <div id="settings-bots" class="bot-workspace">
           <section class="bot-directory" aria-labelledby="bot-directory-title">
             <header><h3 id="bot-directory-title">Bots enregistrés</h3><span id="bot-count" class="context"></span></header>
