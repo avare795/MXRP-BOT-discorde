@@ -50,7 +50,7 @@ final class Dashboard extends NanoHTTPD {
     private Response handle(IHTTPSession request) {
         String path = request.getUri();
         Method method = request.getMethod();
-        if (method == Method.GET && path.matches("/(|host\\.js|moto/(|app\\.js|editor\\.js|configuration\\.js|language\\.js|en\\.json|style\\.css|logo\\.png))")) {
+        if (method == Method.GET && path.matches("/(|host\\.js|moto/(|app\\.js|editor\\.js|configuration\\.js|language\\.js|(?:en|es|de|it)\\.json|style\\.css|logo\\.png))")) {
             String file = path.endsWith("/") ? "moto-index.html" : path.equals("/host.js") ? "app.js" : "moto-" + path.substring(6);
             String mime = path.endsWith("/") ? "text/html" : path.endsWith(".js") ? "application/javascript" : path.endsWith(".png") ? "image/png" : path.endsWith(".json") ? "application/json" : "text/css";
             try (var input = app.getAssets().open(file); var output = new ByteArrayOutputStream()) {

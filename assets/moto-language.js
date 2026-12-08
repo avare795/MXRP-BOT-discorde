@@ -1,9 +1,11 @@
 const interfaceLanguage = byId("interface-language");
 const languageKey = "mxrp:interface-language";
-const preferredLanguage = localStorage.getItem(languageKey) === "fr" ? "fr" : "en";
+const configuredLanguage = localStorage.getItem(languageKey);
+const preferredLanguage = Array.from(interfaceLanguage.options).some(option => option.value === configuredLanguage)
+  ? configuredLanguage : "en";
 let interfaceStrings = {};
 function uiText(value) {
-  return interfaceStrings[value] || value;
+  return Object.hasOwn(interfaceStrings, value) ? interfaceStrings[value] : value;
 }
 
 function translateStaticPage() {
@@ -27,13 +29,13 @@ interfaceLanguage.addEventListener("change", () => {
   sessionStorage.setItem("mxrp:after-bot-switch", "host-settings");
   location.reload();
 });
-if (preferredLanguage === "en") {
-  fetch("/moto/en.json").then(response => {
+if (preferredLanguage !== "fr") {
+  fetch(`/moto/${preferredLanguage}.json`).then(response => {
     if (!response.ok) throw new Error("Missing UI dictionary");
     return response.json();
   }).then(strings => {
     interfaceStrings = strings;
-    document.documentElement.lang = "en";
+    document.documentElement.lang = preferredLanguage;
     translateStaticPage();
   }).catch(() => { interfaceLanguage.value = "fr"; });
 }
