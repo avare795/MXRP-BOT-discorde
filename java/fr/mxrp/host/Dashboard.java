@@ -61,7 +61,10 @@ final class Dashboard extends NanoHTTPD {
                     String version = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName;
                     String safeVersion = version == null ? "—" : version.replaceAll("[^0-9A-Za-z.+_-]", "");
                     data = new String(data, java.nio.charset.StandardCharsets.UTF_8)
-                        .replace("{{MXRP_VERSION}}", safeVersion).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        .replace("{{MXRP_VERSION}}", safeVersion)
+                        .replace("{{MXRP_UI_LANGUAGE}}", savedLanguage("interfaceLanguage"))
+                        .replace("{{MXRP_TEMPLATE_LANGUAGE}}", savedLanguage("templateLanguage"))
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 }
                 return headers(newFixedLengthResponse(Response.Status.OK, mime.equals("image/png") ? mime : mime + "; charset=utf-8", new ByteArrayInputStream(data), data.length));
             } catch (IOException | android.content.pm.PackageManager.NameNotFoundException e) {
@@ -84,7 +87,7 @@ final class Dashboard extends NanoHTTPD {
         try {
             String selected = request.getHeaders().getOrDefault("x-mxrp-bot", BotProfiles.MAIN);
             if (BotProfiles.MAIN.equals(profile) && allowed && !BotProfiles.MAIN.equals(selected) &&
-                !path.equals("/api/bot-profiles") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
+                !path.equals("/api/bot-profiles") && !path.equals("/api/ui-preferences") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
                 return profiles.api(selected).handle(request);
             JSONObject body = new JSONObject();
             if (method == Method.POST) {
@@ -106,6 +109,8 @@ final class Dashboard extends NanoHTTPD {
                 auth.logout(session);
                 return sessionCookie("", 0);
             }
+            if (method == Method.POST && path.equals("/api/ui-preferences"))
+                return json(Response.Status.OK, saveLanguages(body).toString());
             Object result;
             if (legacy) result = motoRoute(path, method, body);
             else if (method == Method.GET) result = get(path, request.getParms());
@@ -122,6 +127,24 @@ final class Dashboard extends NanoHTTPD {
         } catch (Exception e) {
             return error(Response.Status.SERVICE_UNAVAILABLE, "Action interrompue. Vérifie la connexion du téléphone et l’état du bot.");
         }
+    }
+    private static boolean supportedLanguage(String field, String value) {
+        return value.matches(field.equals("templateLanguage") ? "en|fr" : "en|fr|es|de|it");
+    }
+    private String savedLanguage(String field) {
+        String value = bot.prefs.getString(field, "");
+        return supportedLanguage(field, value) ? value : "";
+    }
+    private JSONObject saveLanguages(JSONObject body) throws JSONException {
+        var settings = bot.prefs.edit();
+        for (String field : new String[]{"interfaceLanguage", "templateLanguage"}) {
+            if (!body.has(field)) continue;
+            String value = body.getString(field);
+            if (!supportedLanguage(field, value)) throw new IllegalArgumentException("Langue non prise en charge.");
+            settings.putString(field, value);
+        }
+        if (!settings.commit()) throw new IllegalStateException("Impossible de sauvegarder les langues.");
+        return Discord.obj("ok", true);
     }
     private Object motoRoute(String path, Method method, JSONObject body) throws Exception {
         if (method == Method.GET) {

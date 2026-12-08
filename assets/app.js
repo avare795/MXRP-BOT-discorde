@@ -110,7 +110,7 @@ async function connect() {
 
 const builtInModels = new Set(["team", "boutique", "team-en", "boutique-en"]);
 const templateLanguage = byId("template-language");
-templateLanguage.value = localStorage.getItem("mxrp:template-language") === "fr" ? "fr" : "en";
+templateLanguage.value = preferredPanelLanguage("templateLanguage", templateLanguage);
 
 function visibleModels() {
   return Object.entries(models).filter(([id, model]) => !builtInModels.has(id)
@@ -126,7 +126,7 @@ async function loadTemplates(preferred) {
   showTemplateLibrary(preferred);
 }
 templateLanguage.addEventListener("change", () => {
-  localStorage.setItem("mxrp:template-language", templateLanguage.value);
+  void savePanelLanguage("templateLanguage", templateLanguage.value);
   const old = byId("templates").value.replace(/-en$/, "");
   showTemplateLibrary(templateLanguage.value === "en" && builtInModels.has(old) ? old + "-en" : old);
   controls();
