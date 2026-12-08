@@ -16,6 +16,7 @@ final class TemplateSetup {
     static final String TEAM_MEMBERS = "👥 Membres", TEAM_RIDERS = "🏁 Pilotes";
     static final String VOICE_CATEGORY = "🎙 VOCAUX TEMPORAIRES", VOICE_LOBBY = "➕ Créer un vocal";
     static final String LOG_CATEGORY = "📚 JOURNAUX", SPAM = "📢・spam-pubs";
+    private static final String SHOP_COMMUNITY = "💬 COMMUNAUTÉ", SHOP_MEDIA = "📸・media";
     private static final String LOG_MEMBERS = "👥・logs-membres", LOG_ACTIVITY = "💬・logs-activite",
         LOG_VOICE = "🎙・logs-vocaux", LOG_SERVER = "⚙・logs-serveur";
     private final Discord bot;
@@ -40,7 +41,7 @@ final class TemplateSetup {
         categories.put(category(intro, "Accueil", "", welcome, a()));
         if (shop) {
             categories.put(category("🛒 CATALOGUE", "Catalogue", "", a("💶・prix", "💳・moyens-de-paiement", "✨・nouveautes"), a()));
-            categories.put(category("💬 COMMUNAUTÉ", "Communauté", "", a("💬・discussion", "📸・media", SPAM), a()));
+            categories.put(category(SHOP_COMMUNITY, "Communauté", "", a("💬・discussion", SHOP_MEDIA, SPAM), a()));
             categories.put(category("🎨 ESPACE CRÉATEURS", "", "Créateur", a("🛠・projets", "📁・ressources"), a()));
         }
         else {
@@ -161,11 +162,12 @@ final class TemplateSetup {
         rows.put(Discord.obj("kind", "Publication", "action", "Publier ou mettre à jour", "name", config.getString("rulesChannel"),
             "note", "Message de règlement"));
     }
-    static void describeOperations(JSONArray rows) throws Exception {
+    static void describeOperations(JSONArray rows, boolean shop) throws Exception {
         rows.put(Discord.obj("kind", "Réglage", "action", "Activer", "name", VOICE_CATEGORY,
             "note", "Rejoins le salon d’entrée pour créer un vocal privé que tu peux gérer."));
         rows.put(Discord.obj("kind", "Réglage", "action", "Activer", "name", "Antispam MXRP et Discord",
-            "note", "Les liens, images et vidéos sont autorisés dans spam-pubs. Le flood et les mentions abusives restent filtrés partout."));
+            "note", shop ? "Les liens sont réservés à spam-pubs. Les images et vidéos sont autorisées dans média et spam-pubs."
+                : "Les liens, images et vidéos sont autorisés dans spam-pubs. Le flood et les mentions abusives restent filtrés partout."));
         rows.put(Discord.obj("kind", "Réglage", "action", "Configurer", "name", LOG_CATEGORY,
             "note", "Journaux privés par activité et alertes AutoMod dans le journal de modération."));
     }
@@ -192,11 +194,13 @@ final class TemplateSetup {
         configureModule(guild, "temp-voice", "Vocaux temporaires", Discord.obj("enabled", true,
             "lobby", channels.get(VOICE_CATEGORY + "/" + VOICE_LOBBY), "chatReadOnly", !config.optString("entryRole").isEmpty()), issues);
         String spam = destination(channels, Discord.obj("channel", SPAM), "channel");
+        String media = channels.get(SHOP_COMMUNITY + "/" + SHOP_MEDIA);
+        var mediaChannels = media == null ? a(spam) : a(spam, media);
         var rules = Discord.obj(
             "links", Discord.obj("enabled", true, "channels", a(spam)),
             "discordLinks", Discord.obj("enabled", true, "channels", a(spam)),
             "invites", Discord.obj("enabled", true, "channels", a(spam)),
-            "media", Discord.obj("enabled", true, "channels", a(spam)),
+            "media", Discord.obj("enabled", true, "channels", mediaChannels),
             "caps", Discord.obj("enabled", true, "limit", 75),
             "emojis", Discord.obj("enabled", true, "limit", 8),
             "mentions", Discord.obj("enabled", true, "limit", 5),

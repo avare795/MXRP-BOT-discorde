@@ -310,7 +310,7 @@ final class Templates {
         TemplateSetup.describe(config, rows, publish);
         if (standard) rows.put(Discord.obj("kind", "Publication", "action", "Publier ou mettre à jour",
             "name", TemplateSetup.CONFIG_PANEL, "note", "Bouton privé de configuration du bot."));
-        if (standard) TemplateSetup.describeOperations(rows);
+        if (standard) TemplateSetup.describeOperations(rows, !team);
         if (standard) {
             rows.put(Discord.obj("kind", "Réglage", "action", "Configurer", "name", TemplateSetup.TEAM_NEW,
                 "note", "Le bot publie un message à chaque arrivée. Le salon est en lecture seule."));
