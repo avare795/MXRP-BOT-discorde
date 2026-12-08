@@ -48,7 +48,7 @@ final class BotProfiles {
         ids.addAll(ids());
         for (String id : ids) {
             var settings = prefs(id);
-            result.put(Discord.obj("id", id, "name",
+            result.put(Discord.obj("id", id, "configured", !settings.getString("token", "").isEmpty(), "name",
                 settings.getString("verifiedBotName", id.equals(MAIN) ? "Bot principal" : "Bot Discord")));
         }
         return result;

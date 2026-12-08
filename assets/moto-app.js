@@ -4,7 +4,8 @@ const dashboard = byId("dashboard");
 const serverContext = byId("configuration-guild");
 let activeLog = null;
 let busy = false;
-let section = "announcement";
+let section = sessionStorage.getItem("mxrp:after-bot-switch") || "announcement";
+sessionStorage.removeItem("mxrp:after-bot-switch");
 let serverList = [];
 let serverListRequest;
 const botProfileKey = "mxrp:active-bot";
@@ -12,43 +13,87 @@ const chosenBot = sessionStorage.getItem(botProfileKey) || "main";
 const botProfileHeaders = {"X-MXRP-Bot": chosenBot};
 const serverChoiceKey = "mxrp:selected-guild:" + chosenBot;
 const botProfiles = byId("bot-profiles");
-botProfiles.onchange = () => {
-  sessionStorage.setItem(botProfileKey, botProfiles.value);
+function switchBot(id, stayInSettings = false) {
+  if (!id || id === chosenBot) return;
+  if (stayInSettings) sessionStorage.setItem("mxrp:after-bot-switch", "host-settings");
+  sessionStorage.setItem(botProfileKey, id);
   location.reload();
-};
+}
+botProfiles.onchange = () => switchBot(botProfiles.value);
+
+function showBotSettings(mode) {
+  const guide = mode === "guide";
+  const adding = mode === "add";
+  byId("settings-bots").hidden = guide;
+  byId("setup-guide").hidden = !guide;
+  byId("settings-bots-tab").setAttribute("aria-pressed", String(!guide));
+  byId("settings-guide-tab").setAttribute("aria-pressed", String(guide));
+  byId("active-bot-settings").hidden = adding;
+  byId("add-bot-settings").hidden = !adding;
+  byId("open-add-bot").setAttribute("aria-expanded", String(adding));
+  if (!adding) {
+    byId("add-bot-form").reset();
+    byId("add-bot-feedback").textContent = "";
+  }
+}
 async function loadBotProfiles() {
   const profiles = await request("/api/bot-profiles");
-  if (!profiles.some(profile => profile.id === chosenBot)) {
-    sessionStorage.setItem(botProfileKey, "main");
-    location.reload();
+  const current = profiles.find(profile => profile.id === chosenBot);
+  if (!current) {
+    switchBot("main");
     return false;
   }
   botProfiles.replaceChildren(...profiles.map(profile => new Option(profile.name, profile.id)));
   botProfiles.value = chosenBot;
   byId("bot-profile-picker").hidden = false;
-  byId("managed-bots").replaceChildren(...profiles.map(profile => element("li",
-    profile.name + (profile.id === chosenBot ? " · actif" : ""))));
+  byId("active-bot-name").textContent = current.name;
+  byId("bot-count").textContent = profiles.length + " / 4";
+  byId("open-add-bot").disabled = profiles.length >= 4;
+  byId("bot-limit").hidden = profiles.length < 4;
+  byId("managed-bots").replaceChildren(...profiles.map(profile => {
+    const active = profile.id === chosenBot;
+    const row = element("li", "");
+    const button = element("button", "", "bot-profile-row");
+    button.type = "button";
+    button.setAttribute("aria-current", String(active));
+    button.append(element("strong", profile.name), element("small",
+      [profile.id === "main" && "Principal", active && "Actif dans le panneau",
+        profile.configured === false && "Jeton à renseigner"].filter(Boolean).join(" · ") || "Sélectionner"));
+    button.onclick = () => active ? showBotSettings("bots") : switchBot(profile.id, true);
+    row.append(button);
+    return row;
+  }));
   return true;
 }
-byId("manage-bots").onclick = () => {
-  byId("host-settings-tab").click();
-  byId("add-bot-settings").open = true;
-  byId("add-bot-settings").scrollIntoView({block: "nearest"});
-  byId("add-bot-form").elements.token.focus();
+byId("manage-bots").onclick = () => byId("host-settings-tab").click();
+byId("settings-bots-tab").onclick = () => showBotSettings("bots");
+byId("settings-guide-tab").onclick = () => showBotSettings("guide");
+byId("open-add-bot").onclick = () => {
+  showBotSettings("add");
+  byId("new-bot-token").focus();
+};
+byId("cancel-add-bot").onclick = () => {
+  showBotSettings("bots");
+  byId("open-add-bot").focus();
 };
 byId("add-bot-form").addEventListener("submit", event => {
   event.preventDefault();
   const form = event.currentTarget;
   const feedback = byId("add-bot-feedback");
   void perform(async () => {
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    byId("cancel-add-bot").disabled = true;
     feedback.textContent = "Vérification auprès de Discord…";
     try {
       const result = await request("/api/bot-profiles", {token: form.elements.token.value});
       form.reset();
-      sessionStorage.setItem(botProfileKey, result.id);
-      location.reload();
+      switchBot(result.id, true);
     } catch (error) {
       feedback.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+      byId("cancel-add-bot").disabled = false;
     }
   });
 });
@@ -402,6 +447,7 @@ for (const tab of ["models", "moderation", "host-settings"]) {
   byId(tab + "-tab").onclick = () => {
     notice();
     section = tab;
+    if (tab === "host-settings") showBotSettings("bots");
     showSection(section);
   };
 }

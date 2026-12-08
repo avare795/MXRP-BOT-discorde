@@ -80,6 +80,8 @@ function options(id, values, placeholder, preferred = byId(id).value) {
 async function state() {
   const info = await api('status');
   byId('status').textContent = info.discord;
+  if (info.bot) byId('active-bot-name').textContent = info.bot;
+  byId('bot-token-title').textContent = info.configured ? 'Remplacer le jeton' : 'Enregistrer un jeton';
   return info;
 }
 

@@ -863,3 +863,28 @@ main:has(.console-shell:not([hidden])) { max-width: 90rem; width: min(94%, 90rem
   .console-sections button { min-height: 2.45rem; line-height: 1.15; font-size: .86rem; }
   .console-shell .dashboard-content { margin-top: .9rem; }
 }
+
+.settings-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.25rem; }
+.settings-heading h2, .bot-directory h3, .bot-detail h3, .bot-detail h4, .bot-detail p { margin: 0; }
+.settings-tabs { display: flex; flex-wrap: wrap; gap: .35rem; }
+.settings-tabs button[aria-pressed="true"] { background: #f2f2f2; color: #141414; }
+.bot-workspace { display: grid; grid-template-columns: minmax(13rem, 19rem) minmax(0, 1fr); align-items: start; border: 1px solid #393939; background: #111; }
+.bot-directory { padding: clamp(.85rem, 3vw, 1.5rem); min-width: 0; }
+.bot-directory > header { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.bot-directory .managed-bots { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .4rem; }
+.bot-profile-row { width: 100%; text-align: left; display: grid; gap: .25rem; background: transparent; padding: .8rem; overflow-wrap: anywhere; }
+.bot-profile-row[aria-current="true"] { background: #272727; border-left: 3px solid #f3f3f3; }
+.bot-profile-row small { color: #bfbfbf; }
+.bot-detail { min-width: 0; border-left: 1px solid #393939; padding: clamp(.9rem, 4vw, 2rem); }
+.bot-detail-header { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .75rem; padding-bottom: 1.35rem; margin-bottom: 1.35rem; border-bottom: 1px solid #393939; }
+.bot-detail-header h3 { font-size: clamp(1.35rem, 3vw, 2rem); overflow-wrap: anywhere; }
+.bot-detail form { display: grid; gap: .75rem; max-width: 33rem; }
+.bot-detail input { width: 100%; }
+.bot-detail form > button { justify-self: start; }
+.bot-detail [role="status"]:empty { display: none; }
+.settings-version { text-align: right; margin-top: 1rem; }
+@media (max-width: 640px) {
+  .bot-workspace { grid-template-columns: minmax(0, 1fr); }
+  .bot-detail { border-left: 0; border-top: 1px solid #393939; }
+  .bot-directory .managed-bots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+}

@@ -22,7 +22,7 @@
         <label id="bot-profile-picker" class="profile-picker" hidden>Bot actif
           <select id="bot-profiles"></select>
         </label>
-        <button type="button" class="quiet" id="manage-bots">Ajouter un bot</button>
+        <button type="button" class="quiet" id="manage-bots">Gérer les bots</button>
         <button type="button" id="host-settings-tab" class="settings-trigger quiet" aria-controls="host-settings-view" aria-pressed="false"><span aria-hidden="true">⚙</span> Réglages</button>
         <button id="logout" class="quiet" hidden>Déconnexion</button>
       </div>
@@ -216,38 +216,56 @@
         <section class="panel"><h2>Journal MXRP</h2><ul id="moderation-journal"></ul></section>
       </section>
       <section id="host-settings-view" class="view" hidden>
-        <header class="template-heading"><h2>Réglages de MXRP BOT discorde</h2><span class="context">Version 0.14.0</span></header>
-        <form id="bot-token" class="panel settings-card">
-          <h3>Bot Discord</h3>
-          <p id="host-state" class="context" role="status"></p>
-          <a id="host-invite" class="invite" hidden target="_blank" rel="noopener noreferrer">Inviter le bot sur un serveur</a>
-          <p id="bot-token-help" class="context">Colle le jeton de l’application Discord que tu veux utiliser. Le guide ci-dessous explique où le récupérer et quoi activer.</p>
-          <label>Jeton du bot Discord <input id="bot-secret" name="discord-bot-token" aria-describedby="bot-token-help" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
-          <button class="primary">Vérifier et enregistrer le jeton</button>
-          <p id="bot-token-result" class="context" role="status"></p>
-        </form>
-        <details id="add-bot-settings" class="panel setup-guide">
-          <summary>Gestion des bots Discord</summary>
-          <ul id="managed-bots" class="managed-bots"></ul>
-          <form id="add-bot-form" class="settings-card">
-            <p class="context">Ajoute jusqu’à quatre bots, bot principal inclus. Choisis ensuite le bot actif dans l’en-tête. Le sélecteur de serveur affiche les serveurs de ce bot.</p>
-            <label>Jeton du nouveau bot <input name="token" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
-            <button type="submit" class="primary">Vérifier et ajouter le bot</button>
-            <p id="add-bot-feedback" class="context" role="status"></p>
-          </form>
-        </details>
-        <details id="setup-guide" class="panel setup-guide">
-          <summary>Guide de démarrage Discord</summary>
+        <header class="settings-heading">
+          <h2>Réglages</h2>
+          <div class="settings-tabs" aria-label="Pages des réglages">
+            <button type="button" class="quiet" id="settings-bots-tab" aria-controls="settings-bots" aria-pressed="true">Bots Discord</button>
+            <button type="button" class="quiet" id="settings-guide-tab" aria-controls="setup-guide" aria-pressed="false">Guide de démarrage</button>
+            <button type="button" id="services-tab" class="quiet" aria-controls="dashboard">Services</button>
+          </div>
+        </header>
+        <div id="settings-bots" class="bot-workspace">
+          <section class="bot-directory" aria-labelledby="bot-directory-title">
+            <header><h3 id="bot-directory-title">Bots enregistrés</h3><span id="bot-count" class="context"></span></header>
+            <ul id="managed-bots" class="managed-bots"></ul>
+            <button type="button" id="open-add-bot" class="quiet" aria-controls="add-bot-settings">Ajouter un bot</button>
+            <p id="bot-limit" class="context" hidden>Les quatre emplacements sont utilisés.</p>
+          </section>
+          <section class="bot-detail" id="active-bot-settings" aria-labelledby="active-bot-name">
+            <div class="bot-detail-header">
+              <div><p class="context">Bot sélectionné</p><h3 id="active-bot-name">Bot principal</h3><p id="host-state" class="context" role="status"></p></div>
+              <a id="host-invite" class="invite" hidden target="_blank" rel="noopener noreferrer">Inviter sur Discord ↗</a>
+            </div>
+            <form id="bot-token" class="settings-card">
+              <h4 id="bot-token-title">Jeton Discord</h4>
+              <label for="bot-secret">Nouveau jeton</label>
+              <input id="bot-secret" name="discord-bot-token" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+              <button type="submit" class="primary">Vérifier et enregistrer</button>
+              <p id="bot-token-result" class="context" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+          <section class="bot-detail" id="add-bot-settings" hidden>
+            <div class="bot-detail-header"><div><h3>Ajouter un bot</h3><p class="context">Utilise le jeton d’une autre application Discord.</p></div></div>
+            <form id="add-bot-form" class="settings-card">
+              <label for="new-bot-token">Jeton Discord</label>
+              <input id="new-bot-token" name="token" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+              <div class="actions"><button type="submit" class="primary">Vérifier et ajouter</button><button type="button" id="cancel-add-bot" class="quiet">Annuler</button></div>
+              <p id="add-bot-feedback" class="context" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+        </div>
+        <section id="setup-guide" class="panel setup-guide" hidden>
+          <h3>Guide de démarrage Discord</h3>
           <ol class="setup-steps">
             <li><strong>Créer ou ouvrir une application</strong>
               <p>Dans le portail développeur Discord, clique sur <b>Nouvelle application</b> ou ouvre ton application, puis sélectionne <b>Bot</b>.</p>
               <p><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Ouvrir le portail développeur Discord ↗</a></p>
             </li>
             <li><strong>Récupérer le jeton</strong>
-              <p>Dans <b>Bot → Token</b>, copie le jeton si Discord l’affiche. Pour créer un jeton ou en récupérer un nouveau quand il est perdu, clique sur <b>Réinitialiser le jeton</b>. Cela invalide l’ancien. Colle le jeton uniquement dans le champ ci-dessus, puis clique sur <b>Vérifier et enregistrer le jeton</b>.</p>
+              <p>Dans <b>Bot → Token</b>, copie le jeton si Discord l’affiche. Pour créer un jeton ou en récupérer un nouveau quand il est perdu, clique sur <b>Réinitialiser le jeton</b>. Cela invalide l’ancien. Dans <b>Réglages → Bots Discord</b>, choisis le bot à mettre à jour ou clique sur <b>Ajouter un bot</b>, puis colle son jeton.</p>
             </li>
             <li><strong>Autoriser les fonctions du bot</strong>
-              <p>Dans <b>Bot → Privileged Gateway Intents</b>, active <b>Server Members Intent</b> pour l’accueil et les départs. Active <b>Message Content Intent</b> pour les filtres MXRP sur le texte et les pièces jointes. Enregistre sur Discord. Si le bot tournait déjà, ouvre <b>Services</b> ci-dessous et clique sur <b>Relancer</b>.</p>
+              <p>Dans <b>Bot → Privileged Gateway Intents</b>, active <b>Server Members Intent</b> pour l’accueil et les départs. Active <b>Message Content Intent</b> pour les filtres MXRP sur le texte et les pièces jointes. Enregistre sur Discord. Si le bot tournait déjà, ouvre <b>Services</b> dans les réglages et clique sur <b>Relancer</b>.</p>
             </li>
             <li><strong>Inviter le bot sur un serveur</strong>
               <p>Quand MXRP affiche <b>Bot connecté</b>, clique sur <b>Inviter le bot sur un serveur</b>. Choisis un serveur Discord déjà créé où tu peux gérer les applications. Pour déployer un modèle, le bot doit notamment pouvoir gérer les salons et les rôles. Place son rôle au-dessus des rôles qu’il doit attribuer, comme <b>Vérifié</b>.</p>
@@ -258,11 +276,8 @@
           </ol>
           <p class="context">Si le serveur est absent de la liste, termine l’invitation puis clique sur <b>Actualiser</b>. Si les modules attendent leur connexion, regarde le journal dans <b>Services du bot</b>.</p>
           <p><a href="https://docs.discord.com/developers/quick-start/getting-started" target="_blank" rel="noopener noreferrer">Documentation officielle de Discord ↗</a></p>
-        </details>
-        <section class="panel settings-card service-link">
-          <div><h3>Service Discord</h3><p class="context">État du moteur, redémarrage et journal technique.</p></div>
-          <button type="button" id="services-tab" class="quiet" aria-controls="dashboard">Ouvrir les services</button>
         </section>
+        <p class="context settings-version">Version 0.14.1</p>
       </section>
     <section id="dashboard" hidden>
       <div class="toolbar section-header">
