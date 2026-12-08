@@ -113,7 +113,6 @@ byId("brand-home").addEventListener("click", event => {
   event.preventDefault();
   goHome();
 });
-byId("home-tab").onclick = goHome;
 byId("home-logout").onclick = () => byId("logout").click();
 byId("home-manage-bots").onclick = () => byId("host-settings-tab").click();
 byId("home-connections").onclick = () => {
@@ -460,7 +459,6 @@ let extraRequest = 0;
 
 function showSection(current) {
   byId("home-view").hidden = current !== "home";
-  byId("home-tab").setAttribute("aria-pressed", String(current === "home"));
   byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
   byId("announcement").hidden = current !== "announcement";
   byId("tickets-view").hidden = current !== "tickets";

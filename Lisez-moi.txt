@@ -1,4 +1,4 @@
-MXRP BOT discorde 0.14.6 — Discord
+MXRP BOT discorde 0.14.7 — Discord
 
 OUVRIR LE TABLEAU DE BORD SUR LE PC
 1. À la fin de l’installation, touche Ouvrir. Android lance alors MXRP BOT discorde et le serveur HTTPS démarre automatiquement, même si tu n’as pas encore de jeton. L’accès sur le réseau local et la reprise après redémarrage sont activés par défaut.
