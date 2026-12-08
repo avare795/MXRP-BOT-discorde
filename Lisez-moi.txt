@@ -1,0 +1,46 @@
+MXRP BOT discorde 0.13.0 — Discord
+
+OUVRIR LE TABLEAU DE BORD SUR LE PC
+1. À la fin de l’installation, touche Ouvrir. Android lance alors MXRP BOT discorde et le serveur HTTPS démarre automatiquement, même si tu n’as pas encore de jeton. L’accès sur le réseau local et la reprise après redémarrage sont activés par défaut.
+2. Sur un PC relié au même Wi-Fi, ouvre l’adresse HTTPS affichée sur le téléphone. Le port est 8765.
+3. À la première visite, le navigateur peut afficher une alerte parce que le certificat est signé par le téléphone. Compare son empreinte SHA-256 à celle affichée dans MXRP BOT discorde avant d’accepter le certificat.
+4. Sur le téléphone, saisis un mot de passe de 8 à 128 caractères dans MXRP BOT discorde et touche Enregistrer le mot de passe. Sur le PC, connecte-toi au tableau de bord avec ce même mot de passe. Pour le changer, enregistre le nouveau mot de passe sur le téléphone. Les sessions ouvertes seront alors déconnectées.
+
+DÉMARRER LE BOT DEPUIS LE PC
+1. Ouvre https://discord.com/developers/applications et crée une application Discord, ou sélectionne ton application existante.
+2. Sous Bot, récupère le jeton. Dans le menu Connexion du bot, saisis-le puis touche Enregistrer et connecter le bot. La réinitialisation d’un jeton existant déconnecte les autres instances qui l’utilisent.
+3. En haut du tableau de bord, vérifie l’état du jeton et clique sur Inviter le bot sur Discord. Choisis un serveur que tu administres. Actualise ensuite le tableau de bord. Pour les sanctions et la gestion des rôles, place le rôle du bot au-dessus des rôles qu’il doit gérer.
+4. Dans Connexion du bot, publie les commandes /mxrp-* pour chaque serveur concerné. Le bot utilise le Gateway Discord et l’API officielle. Si l’application Discord a déjà une URL d’interactions configurée dans son portail, utilise une application dédiée ou adapte cette configuration pour que les interactions arrivent au Gateway.
+
+MODÈLES TEAM ET BOUTIQUE MX BIKES
+Les modèles s’appliquent à un serveur existant. Si tu veux un nouveau serveur, crée-le dans Discord, invite le bot, puis sélectionne ce serveur dans MXRP BOT discorde. Tu peux reprendre les modèles Team ou Boutique dans l’éditeur, ou créer ton modèle en renseignant rôles, catégories et salons. Un rôle de catégorie privée doit figurer dans le modèle. Les rôles créés n’accordent pas de droits de modération par défaut. Attribue les rôles aux bons membres dans Discord.
+Le bouton Appliquer le modèle, à côté du choix du serveur, ouvre un aperçu sans modifier Discord. Sélectionne le salon de modération existant pour le renommer et le déplacer en gardant son identifiant et son historique. Confirme seulement après avoir vérifié la liste. Avec l’option de publication, MXRP publie le panneau de tickets, les boutons de rôles et le règlement, puis affiche leurs liens. Un nouvel aperçu permet de reprendre après une erreur. Les publications du même modèle dans le même salon sont mises à jour lors d’une relance. Avec Team, les nouveaux membres doivent accepter le règlement pour voir les salons membres. Le rôle Vérifié est donné automatiquement par le bouton. Les anciens salons de choix des rôles et de setups d’un ancien déploiement Team sont déplacés dans les archives privées du staff. Les modèles Team et Boutique configurent les vocaux temporaires, les journaux privés et l’antispam. Les liens, images et vidéos sont autorisés dans spam-pubs, où le filtre anti-flood reste actif. Active Message Content Intent et Server Members Intent dans le portail Discord pour disposer de tous les filtres et événements.
+
+OPTIONS MXRP DU MOTOROLA
+Le tableau de bord s’ouvre sur Messages. Tu peux publier dans plusieurs salons, formater le texte, ajouter une image ou un GIF, insérer des mentions et modifier un message déjà publié à partir de son lien Discord. Les tickets, rôles, journaux, vocaux, statistiques, réseaux sociaux, protections, releases et modèles MX Bikes sont dans le même menu. Les configurations se règlent serveur par serveur et l’APK utilise son propre stockage sur le téléphone.
+Active Server Members Intent dans le portail Discord pour les fonctions liées aux arrivées, départs et statistiques de membres. Active Message Content Intent pour les filtres qui inspectent les textes ou les images. Pour Twitch, Instagram et TikTok, configure les accès autorisés au compte dans la rubrique Réseaux sociaux. Si tu transfères un jeton déjà utilisé par le Motorola, arrête d’abord le bot sur le Motorola pour éviter les doubles actions et publications.
+
+MODÉRATION
+Le panneau permet d’avertir (journal), mettre en timeout, lever un timeout, expulser, bannir, débannir et nettoyer des messages récents. L’AutoMod natif de Discord peut filtrer les invitations, des mots ou motifs, et limiter les mentions. Configure un salon d’alertes avant d’appliquer l’AutoMod si tu veux y recevoir les signalements.
+Pour les tickets, choisis un rôle staff et une catégorie, puis publie les commandes. Dans Discord, /mxrp-ticket ouvre un salon privé et /mxrp-fermer retire à l’auteur l’accès au salon tout en conservant la discussion pour le staff.
+
+ANDROID
+L’APK fonctionne sur Android 8 et versions suivantes, sans Termux. Le service reste en arrière-plan avec une notification. L’option Maintenir l’hébergement actif écran éteint conserve un verrou partiel du processeur pendant l’hébergement. Le téléphone de test a aussi été exempté de l’optimisation de batterie pour MXRP BOT discorde. L’option Reprendre après redémarrage du téléphone permet de tenter la relance quand Android a démarré. Si tu as explicitement arrêté l’hébergement, touche Enregistrer et démarrer pour le relancer. Sur Honor, vérifie les paramètres de lancement et d’activité en arrière-plan si Magic UI ferme le service. Un contrôle de fonctionnement prolongé et un essai des commandes sur un serveur Discord restent à faire.
+
+RECOMPILER SOUS WINDOWS
+Utilise un JDK 21 (JAVA_HOME), la plateforme Android 35 et les Build Tools 35.0.0. Place uniquement les trois bibliothèques suivantes dans le dossier transmis à -Dependencies.
+org.nanohttpd:nanohttpd:2.3.1
+com.squareup.okhttp3:okhttp:3.14.9
+com.squareup.okio:okio:1.17.2
+Définis MXRP_SIGN_PASSWORD dans ta session PowerShell. Le fichier de signature est créé s’il manque.
+
+
+Pour intégrer les modules du Motorola, prépare les bibliothèques et le runtime avec le NDK r27c et le paquet Android officiel Node.js Mobile v18.20.4.
+
+.\moto\prepare.ps1 -NodeMobile C:\Android\node-mobile -Ndk C:\Android\android-ndk-r27c -WorkingDirectory .\moto-build
+
+.\build.ps1 -PlatformJar C:\Android\platforms\android-35\android.jar -BuildTools C:\Android\build-tools\35.0.0 -Dependencies .\libs -SigningKey .\mxrp.p12 -Output .\MXRP-Host.apk -MotoNative .\moto-build\native\lib -MotoRuntime .\moto-build\moto-runtime.zip
+
+L’APK fourni est signé avec une clé de développement locale. Une recompilation avec une nouvelle clé ne pourra pas mettre à jour cette installation sur place. Conserve ta clé et son mot de passe pour les futures installations signées par toi.
+
+

@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MXRP BOT discorde</title>
+  <link rel="icon" type="image/png" href="/moto/logo.png">
+  <link rel="stylesheet" href="/moto/style.css">
+  <script src="/moto/app.js" defer></script>
+  <script src="/moto/editor.js" defer></script>
+  <script src="/moto/configuration.js" defer></script>
+  <script src="/host.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div class="brand">
+        <img class="brand-icon" src="/moto/logo.png" alt="" width="58" height="58">
+        <div><h1>MXRP BOT discorde</h1><p class="context">Gestion Discord</p></div>
+      </div>
+      <div id="account-controls" class="actions" hidden>
+        <label id="bot-profile-picker" class="profile-picker" hidden>Bot actif
+          <select id="bot-profiles"></select>
+        </label>
+        <button type="button" class="quiet" id="manage-bots">Ajouter un bot</button>
+        <button type="button" id="host-settings-tab" class="settings-trigger quiet" aria-controls="host-settings-view" aria-pressed="false"><span aria-hidden="true">⚙</span> Réglages</button>
+        <button id="logout" class="quiet" hidden>Déconnexion</button>
+      </div>
+    </header>
+    <p id="notice" role="status" aria-live="polite" hidden></p>
+    <section id="login" class="panel" hidden>
+      <h2 id="login-title">Connexion</h2>
+      <p id="login-help"></p>
+      <form>
+        <label for="password">Mot de passe du tableau de bord</label>
+        <div class="actions"><input id="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" required>
+        <button class="primary" id="login-button">Se connecter</button></div>
+      </form>
+    </section>
+    <section id="bot-overview" class="bot-overview" aria-label="État du bot Discord" hidden>
+      <div>
+        <h2 id="bot-overview-title">Connexion Discord</h2>
+        <p id="bot-overview-state" class="context" role="status">Vérification en cours…</p>
+      </div>
+      <div class="actions">
+        <a id="bot-overview-invite" class="invite" target="_blank" rel="noopener noreferrer" hidden>Inviter le bot sur Discord ↗</a>
+        <button id="bot-overview-configure" class="quiet" type="button" hidden>Ajouter le jeton Discord</button>
+      </div>
+    </section>
+    <div id="dashboard-shell" class="dashboard-shell" hidden>
+      <aside class="dashboard-sidebar">
+        <button type="button" class="quiet dashboard-menu-toggle" id="dashboard-menu-toggle" aria-expanded="false" aria-controls="navigation">
+          <span id="dashboard-menu-label">Messages</span><span aria-hidden="true">☰</span>
+        </button>
+        <nav id="navigation" aria-label="Tableau de bord">
+          <section class="nav-group" aria-label="Serveur">
+            <h2>Serveur</h2>
+            <button class="quiet" id="announcement-tab" aria-pressed="true">Messages</button>
+            <button class="quiet" id="social-tab" aria-pressed="false">Réseaux sociaux</button>
+            <button class="quiet" id="members-tab" aria-pressed="false">Accueil et départs</button>
+            <button class="quiet" id="temp-voice-tab" aria-pressed="false">Vocaux temporaires</button>
+            <button class="quiet" id="stats-tab" aria-pressed="false">Statistiques</button>
+          </section>
+          <section class="nav-group" aria-label="Modération">
+            <h2>Modération</h2>
+            <button type="button" class="quiet" id="moderation-tab" aria-pressed="false">Actions de modération</button>
+            <button class="quiet" id="honeypot-tab" aria-pressed="false">Protections anti-spam</button>
+            <button class="quiet" id="logs-tab" aria-pressed="false">Journaux</button>
+            <button class="quiet" id="tickets-tab" aria-pressed="false">Tickets</button>
+            <button class="quiet" id="self-roles-tab" aria-pressed="false">Rôles à choisir</button>
+          </section>
+          <section class="nav-group" aria-labelledby="discord-tools-label">
+            <h2 id="discord-tools-label">Outils Discord</h2>
+            <button type="button" class="quiet" id="models-tab" aria-pressed="false">Modèles MX Bikes</button>
+            <button class="quiet" id="connections-tab" aria-pressed="false">Connexions MXRP</button>
+            <button class="quiet" id="commands-tab" aria-pressed="false">Commandes Discord</button>
+          </section>
+        </nav>
+      </aside>
+      <div class="dashboard-content">
+    <div id="server-context-home"></div>
+    <div id="server-context" class="panel server-context" hidden>
+      <label for="configuration-guild">Serveur Discord</label>
+      <select id="configuration-guild"><option value="">Choisir un serveur</option></select>
+      <button type="button" class="quiet" id="configuration-refresh">Actualiser</button>
+    </div>
+      <section id="models-view" class="view" hidden>
+        <div id="template-overview" class="template-overview">
+        <header class="template-heading">
+          <h2>Modèles MX Bikes</h2>
+          <button id="template-new" class="quiet" type="button">Nouveau modèle</button>
+        </header>
+        <div class="template-workspace">
+          <section class="panel template-library" aria-labelledby="template-library-title">
+            <h3 id="template-library-title">Bibliothèque</h3>
+            <select id="templates" aria-label="Modèle" hidden></select>
+            <div id="template-cards" class="template-cards" role="group" aria-label="Modèles disponibles"></div>
+            <div class="actions template-library-actions">
+              <button type="button" class="quiet" id="duplicate">Personnaliser ce modèle</button>
+              <button type="button" class="quiet" id="delete-template" hidden>Supprimer</button>
+            </div>
+          </section>
+          <section class="panel template-deploy" aria-labelledby="template-deploy-title">
+            <h3 id="template-deploy-title">Déployer sur Discord</h3>
+            <div id="template-server-slot"></div>
+            <button type="button" id="apply" class="primary template-apply" aria-describedby="template-deploy-note">Appliquer le modèle</button>
+            <p id="template-deploy-note" class="context" role="status">Choisis le serveur où appliquer ce modèle.</p>
+            <details id="template-options" class="template-options" hidden>
+              <summary>Options de déploiement</summary>
+              <label>Salon de modération à réutiliser <select id="template-moderation"><option value="">Créer ou réutiliser le salon du modèle</option></select></label>
+              <label class="event-toggle"><input id="template-publish" type="checkbox" checked> <span id="template-publish-label">Publier les tickets, les rôles à choisir et le règlement</span></label>
+              <p id="template-required-rules" class="context" hidden>Team publie automatiquement le règlement, les tickets et le panneau de modération.</p>
+            </details>
+          </section>
+        </div> 
+        <section id="template-confirmation" class="panel" hidden>
+          <h2>Vérifier le déploiement</h2>
+          <p id="template-plan-summary" class="context"></p>
+          <ul id="template-plan" class="template-plan" aria-label="Changements à valider" tabindex="0"></ul>
+          <div class="actions template-confirm-actions">
+            <button type="button" class="primary" id="template-confirm">Confirmer et appliquer</button>
+            <button type="button" class="quiet" id="template-cancel">Annuler</button>
+          </div>
+        </section>
+        <section id="template-result" class="panel" hidden>
+          <h2>Résultat du déploiement</h2>
+          <p id="template-result-status" role="status"></p>
+          <ul id="template-result-links"></ul>
+        </section>
+        <section id="template-structure" class="panel template-structure">
+          <h3>Structure du modèle</h3>
+          <div id="preview"></div>
+        </section>
+        </div>
+        <section id="template-editor-shell" class="template-editor-shell" aria-labelledby="template-editor-title" hidden>
+          <header class="template-editor-heading">
+            <div>
+              <button id="template-editor-back" class="quiet" type="button">← Retour aux modèles</button>
+              <h2 id="template-editor-title">Éditeur de modèle</h2>
+            </div>
+            <button id="template-save" class="primary" type="submit" form="editor">Enregistrer le modèle</button>
+          </header>
+          <form id="editor" class="template-editor">
+          <section class="panel template-editor-identity" aria-labelledby="template-identity-title">
+            <h3 id="template-identity-title">Informations du modèle</h3>
+            <div class="template-input-grid">
+              <label>Nom du modèle <input id="template-name" maxlength="80" required placeholder="Ma team MX Bikes"></label>
+              <label>Identifiant du modèle <input id="template-key" pattern="[a-z0-9-]{1,40}" required placeholder="ma-team"></label>
+            </div>
+            <label>Rôles <small>Un rôle par ligne</small><textarea id="template-roles" rows="3" placeholder="Pilote"></textarea></label>
+            <datalist id="template-role-options"></datalist>
+          </section>
+          <section class="template-editor-categories" aria-labelledby="template-categories-title">
+            <div class="toolbar"><h3 id="template-categories-title">Catégories et salons</h3><button id="add-category" type="button" class="quiet">Ajouter une catégorie</button></div>
+            <div id="categories"></div>
+          </section>
+          <details class="panel template-publication-options">
+            <summary>Modération et publications</summary>
+            <label class="event-toggle"><input type="checkbox" id="template-setup-enabled"> Inclure la modération, les tickets et les panneaux</label>
+            <div id="template-setup-editor" hidden>
+              <div class="host-fields">
+                <label>Rôle staff <input name="staff"></label>
+                <label>Catégorie de modération <input name="moderationCategory"></label>
+                <label>Salon de modération <input name="moderationChannel"></label>
+                <label>Catégorie des tickets ouverts <input name="ticketCategory"></label>
+                <label>Catégorie des archives de tickets <input name="ticketArchive"></label>
+                <label>Salon du panneau de tickets <input name="ticketPanel"></label>
+                <label>Salon du panneau de rôles <input name="rolePanel"></label>
+                <label>Salon du règlement <input name="rulesChannel"></label>
+                <label>Rôle après acceptation du règlement <input name="entryRole" placeholder="Facultatif"></label>
+                <label>Salon des commandes staff <input name="staffCommands" placeholder="Pour le règlement obligatoire"></label>
+              </div>
+              <label>Motifs des tickets, un par ligne<textarea name="motives" rows="3"></textarea></label>
+              <label>Rôles à distribuer, un par ligne<textarea name="selfRoles" rows="3"></textarea></label>
+              <label>Texte du panneau de tickets<textarea name="ticketMessage" rows="3" maxlength="1800"></textarea></label>
+              <label>Règlement<textarea name="rulesMessage" rows="4" maxlength="2000"></textarea></label>
+              <label>Guide des commandes staff<textarea name="staffMessage" rows="4" maxlength="2000"></textarea></label>
+            </div>
+          </details>
+          </form>
+        </section>
+      </section>
+      <section id="moderation-view" class="view" hidden>
+        <h2>Modération</h2>
+        <div class="moderation-workspace">
+          <form id="action" class="panel settings-card">
+            <h3>Actions sur un membre</h3>
+            <div class="member-lookup">
+              <label for="member">Membre Discord</label>
+              <input id="member" placeholder="@pseudo ou identifiant Discord" autocomplete="off" spellcheck="false" maxlength="64" required aria-describedby="member-feedback">
+              <p id="member-feedback" class="context" role="status">Choisis le serveur pour rechercher un membre.</p>
+              <div id="member-results" class="member-results" aria-label="Membres trouvés" hidden></div>
+            </div>
+            <label>Action <select id="action-type">
+              <option value="avertir">Avertir (journal)</option><option value="timeout">Timeout</option>
+              <option value="lever-timeout">Lever le timeout</option><option value="expulser">Expulser</option>
+              <option value="bannir">Bannir</option><option value="debannir">Débannir</option>
+            </select></label>
+            <label id="duration" hidden>Durée en minutes <input id="minutes" type="number" min="1" max="40320" value="10"></label>
+            <label>Motif <input id="reason" maxlength="250"></label>
+            <button class="primary requires-server" disabled>Exécuter l’action</button>
+          </form>
+          <form id="purge" class="panel settings-card">
+            <h3>Nettoyer un salon</h3>
+            <label>Salon textuel <select id="purge-channel" required></select></label>
+            <label>Nombre de messages récents <input id="count" type="number" min="1" max="100" value="10" required></label>
+            <button class="quiet requires-server" disabled>Supprimer les messages</button>
+            <p class="context">Les messages de plus de 14 jours sont ignorés.</p>
+          </form>
+        </div>
+        <section class="panel"><h2>Journal MXRP</h2><ul id="moderation-journal"></ul></section>
+      </section>
+      <section id="host-settings-view" class="view" hidden>
+        <header class="template-heading"><h2>Réglages de MXRP BOT discorde</h2><span class="context">Version 0.13.0</span></header>
+        <form id="bot-token" class="panel settings-card">
+          <h3>Bot Discord</h3>
+          <p id="host-state" class="context" role="status"></p>
+          <a id="host-invite" class="invite" hidden target="_blank" rel="noopener noreferrer">Inviter le bot sur un serveur</a>
+          <p id="bot-token-help" class="context">Colle le jeton de l’application Discord que tu veux utiliser. Le guide ci-dessous explique où le récupérer et quoi activer.</p>
+          <label>Jeton du bot Discord <input id="bot-secret" name="discord-bot-token" aria-describedby="bot-token-help" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
+          <button class="primary">Vérifier et enregistrer le jeton</button>
+          <p id="bot-token-result" class="context" role="status"></p>
+        </form>
+        <details id="add-bot-settings" class="panel setup-guide">
+          <summary>Gestion des bots Discord</summary>
+          <ul id="managed-bots" class="managed-bots"></ul>
+          <form id="add-bot-form" class="settings-card">
+            <p class="context">Ajoute jusqu’à quatre bots, bot principal inclus. Choisis ensuite le bot actif dans l’en-tête. Le sélecteur de serveur affiche les serveurs de ce bot.</p>
+            <label>Jeton du nouveau bot <input name="token" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
+            <button type="submit" class="primary">Vérifier et ajouter le bot</button>
+            <p id="add-bot-feedback" class="context" role="status"></p>
+          </form>
+        </details>
+        <details id="setup-guide" class="panel setup-guide">
+          <summary>Guide de démarrage Discord</summary>
+          <ol class="setup-steps">
+            <li><strong>Créer ou ouvrir une application</strong>
+              <p>Dans le portail développeur Discord, clique sur <b>Nouvelle application</b> ou ouvre ton application, puis sélectionne <b>Bot</b>.</p>
+              <p><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Ouvrir le portail développeur Discord ↗</a></p>
+            </li>
+            <li><strong>Récupérer le jeton</strong>
+              <p>Dans <b>Bot → Token</b>, copie le jeton si Discord l’affiche. Pour créer un jeton ou en récupérer un nouveau quand il est perdu, clique sur <b>Réinitialiser le jeton</b>. Cela invalide l’ancien. Colle le jeton uniquement dans le champ ci-dessus, puis clique sur <b>Vérifier et enregistrer le jeton</b>.</p>
+            </li>
+            <li><strong>Autoriser les fonctions du bot</strong>
+              <p>Dans <b>Bot → Privileged Gateway Intents</b>, active <b>Server Members Intent</b> pour l’accueil et les départs. Active <b>Message Content Intent</b> pour les filtres MXRP sur le texte et les pièces jointes. Enregistre sur Discord. Si le bot tournait déjà, ouvre <b>Services</b> ci-dessous et clique sur <b>Relancer</b>.</p>
+            </li>
+            <li><strong>Inviter le bot sur un serveur</strong>
+              <p>Quand MXRP affiche <b>Bot connecté</b>, clique sur <b>Inviter le bot sur un serveur</b>. Choisis un serveur Discord déjà créé où tu peux gérer les applications. Pour déployer un modèle, le bot doit notamment pouvoir gérer les salons et les rôles. Place son rôle au-dessus des rôles qu’il doit attribuer, comme <b>Vérifié</b>.</p>
+            </li>
+            <li><strong>Appliquer un modèle et vérifier</strong>
+              <p>Dans <b>Outils Discord → Modèles MX Bikes</b>, choisis <b>Team</b> ou <b>Boutique</b>, sélectionne ton serveur et vérifie l’aperçu avant de confirmer. Avec Team, contrôle <b>Accueil et départs</b> et fais un essai avec une nouvelle arrivée dans <b>#nouveaux</b>. Laisse MXRP BOT discorde en marche pour que le bot continue de répondre.</p>
+            </li>
+          </ol>
+          <p class="context">Si le serveur est absent de la liste, termine l’invitation puis clique sur <b>Actualiser</b>. Si les modules attendent leur connexion, regarde le journal dans <b>Services du bot</b>.</p>
+          <p><a href="https://docs.discord.com/developers/quick-start/getting-started" target="_blank" rel="noopener noreferrer">Documentation officielle de Discord ↗</a></p>
+        </details>
+        <section class="panel settings-card service-link">
+          <div><h3>Service Discord</h3><p class="context">État du moteur, redémarrage et journal technique.</p></div>
+          <button type="button" id="services-tab" class="quiet" aria-controls="dashboard">Ouvrir les services</button>
+        </section>
+      </section>
+    <section id="dashboard" hidden>
+      <div class="toolbar section-header">
+        <div><button id="services-back" type="button" class="quiet">← Réglages</button><h2>Services du bot</h2><p id="service-count" class="context"></p></div>
+        <button id="refresh" class="quiet">Actualiser</button>
+      </div>
+      <div id="bots" class="grid"></div>
+      <section id="journal" class="panel" hidden>
+        <div class="toolbar"><h2 id="journal-title">Journal</h2><button id="close-log">Fermer</button></div>
+        <pre id="log" tabindex="0"></pre>
+      </section>
+    </section>
+    <section id="tickets-view" hidden>
+      <h2>Tickets</h2>
+      <p id="tickets-empty" class="module-status" role="status">Choisissez un serveur pour configurer ses tickets.</p>
+      <div id="ticket-config-forms" class="ticket-workspace" hidden>
+        <section class="panel ticket-availability">
+          <div>
+            <div class="ticket-status-line"><h3>Ouvertures de tickets</h3><span id="ticket-availability-state" class="status" role="status"></span></div>
+            <p id="ticket-availability-note" class="context"></p>
+          </div>
+          <button type="button" id="ticket-availability-toggle">Mettre en pause</button>
+        </section>
+        <section class="panel">
+          <div class="toolbar"><h3>Panneaux de tickets publiés</h3><button type="button" id="ticket-new-panel" class="quiet">Créer un panneau</button></div>
+          <div id="ticket-published-list" class="social-list"></div>
+        </section>
+        <form id="configuration-tickets" class="ticket-editor">
+          <section class="panel ticket-editor-copy">
+            <h3>Panneau Discord</h3>
+            <label>Panneau à modifier<select name="panel"><option value="">Nouveau panneau</option></select></label>
+            <label>Mode d’ouverture
+              <select name="mode">
+                <option value="button">Bouton simple</option>
+                <option value="menu">Menu de motifs</option>
+              </select>
+            </label>
+            <p id="ticket-mode-help" class="context"></p>
+            <div class="panel-text-editor">
+              <label for="ticket-panel-message">Texte du panneau</label>
+              <textarea id="ticket-panel-message" name="message" rows="5" maxlength="1800" required placeholder="Expliquez comment ouvrir un ticket…"></textarea>
+            </div>
+            <fieldset id="ticket-motives" class="ticket-motives" aria-label="Motifs proposés">
+              <div class="toolbar ticket-motives-heading">
+                <div><h3>Motifs proposés</h3><p class="context">De 1 à 25 options dans le menu Discord.</p></div>
+                <button type="button" id="ticket-add-motive" class="quiet">Ajouter un motif</button>
+              </div>
+              <div id="ticket-motive-list" class="ticket-motive-grid"></div>
+            </fieldset>
+          </section>
+          <section class="panel ticket-editor-routing">
+            <h3>Salons et accès</h3>
+            <label>Salon où publier le panneau<select name="channel" required></select></label>
+            <label>Catégorie des tickets actifs<select name="category" required></select></label>
+            <label>Catégorie des archives<select name="archive" required></select></label>
+            <div class="ticket-access-group">
+              <h4>Rôles admin des tickets</h4>
+              <p class="context">Peuvent lire et gérer tous les tickets de ce panneau.</p>
+              <div id="ticket-staff-picker"></div>
+            </div>
+          </section>
+          <div class="actions ticket-editor-actions">
+            <a id="configuration-panel-link" class="invite" target="_blank" rel="noopener noreferrer" hidden>Voir le panneau sur Discord</a>
+            <button class="primary" id="configuration-publish-panel">Publier le panneau</button>
+          </div>
+        </form>
+      </div>
+      <details id="native-ticket-options" class="panel advanced-settings" hidden>
+        <summary>Commandes de tickets natives</summary>
+        <form id="options" class="settings-card">
+          <p class="context">Réglages utilisés par les commandes /mxrp-ticket et /mxrp-fermer.</p>
+          <div class="template-input-grid">
+            <label>Rôle du staff <select id="staff"></select></label>
+            <label>Catégorie des tickets <select id="tickets"></select></label>
+          </div>
+          <button class="requires-details primary" disabled>Enregistrer les réglages</button>
+        </form>
+      </details>
+    </section>
+    <section id="members-view" hidden>
+      <h2>Accueil et départs</h2>
+      <p id="members-empty" class="context">Choisissez un serveur pour configurer son accueil.</p>
+      <form id="configuration-members" class="configuration-grid" hidden>
+        <p id="members-intent" class="context members-wide" hidden>Discord n’a pas encore autorisé MXRP à recevoir les événements membres. Vous pouvez enregistrer vos textes en attendant.</p>
+        <section class="panel">
+          <h3>Bienvenue</h3>
+          <label class="event-toggle"><input type="checkbox" name="welcome-enabled"> Envoyer un message à l’arrivée</label>
+          <label>Salon d’accueil<select name="welcome-channel"></select></label>
+          <label>Message de bienvenue<textarea name="welcome-message" rows="5" maxlength="1800"></textarea></label>
+        </section>
+        <section class="panel">
+          <h3>Départs</h3>
+          <label class="event-toggle"><input type="checkbox" name="leave-enabled"> Envoyer un message au départ</label>
+          <label>Salon des départs<select name="leave-channel"></select></label>
+          <label>Message de départ<textarea name="leave-message" rows="5" maxlength="1800"></textarea></label>
+        </section>
+        <p class="context members-wide">Variables disponibles <code>{membre}</code>, <code>{nom}</code>, <code>{serveur}</code> et <code>{total}</code>. À l’arrivée, <code>{membre}</code> mentionne la personne. Au départ, il affiche son nom.</p>
+        <section class="panel members-wide arrival-roles">
+          <h3>Rôles à l’arrivée</h3>
+          <p class="context">Choisis les rôles que MXRP attribuera aux nouveaux membres. Laisse la liste vide pour désactiver cette option.</p>
+          <div id="arrival-role-picker"></div>
+          <p class="context" id="arrival-role-empty" hidden>Aucun rôle sélectionnable. Place les rôles voulus sous celui de MXRP et vérifie la permission Gérer les rôles.</p>
+        </section>
+        <section class="panel members-wide arrival-roles">
+          <h3>Mentions éclair à l’arrivée</h3>
+          <p class="context">MXRP mentionne le nouveau membre dans les salons choisis, puis supprime le message après 2 secondes. Choisis jusqu’à 5 salons ou laisse la liste vide pour désactiver l’option.</p>
+          <div id="arrival-ping-picker"></div>
+        </section>
+        <section id="captcha-settings" class="panel members-wide" tabindex="-1">
+          <h3>Captcha du règlement</h3>
+          <label class="event-toggle"><input type="checkbox" name="captcha"> Demander un code avant d’attribuer le rôle Vérifié</label>
+          <p class="context">Le code s’affiche dans Discord et expire après deux minutes. Ce réglage s’applique au panneau d’acceptation du règlement.</p>
+        </section>
+        <div class="actions members-wide"><button class="primary">Enregistrer</button></div>
+      </form>
+    </section>
+    <section id="logs-view" hidden>
+      <div class="logs-header"><h2>Journaux Discord</h2><span id="logs-global-status" class="status" hidden></span></div>
+      <p id="logs-empty" class="context">Choisissez un serveur pour configurer ses logs.</p>
+      <form id="configuration-logs" class="logs-workspace" hidden>
+        <aside class="logs-sidebar">
+          <section class="panel logs-general">
+            <h3>Réglages généraux</h3>
+            <label class="logs-switch"><input type="checkbox" name="enabled"><span>Journalisation</span></label>
+            <label>Salon par défaut<select name="defaultChannel"></select></label>
+            <p class="context">Utilisé quand un type de log n’a pas son propre salon.</p>
+          </section>
+          <section class="panel logs-ignore">
+            <h3>Salons ignorés</h3>
+            <p class="context">Les actions dans ces salons ne seront pas journalisées.</p>
+            <div id="log-source-picker"></div>
+          </section>
+          <button class="primary logs-save">Enregistrer les logs</button>
+        </aside>
+        <section class="panel logs-types">
+          <div class="toolbar logs-types-heading">
+            <div><h3>Types de logs</h3><p class="context" id="log-module-count"></p></div>
+          </div>
+          <div id="log-modules" class="logs-modules"></div>
+          <p class="context logs-footer">Les logs de messages indiquent l’action sans recopier le texte.</p>
+        </section>
+      </form>
+    </section>
+    <section id="temp-voice-view" hidden>
+      <h2>Vocaux temporaires</h2>
+      <p id="temp-voice-empty" class="context">Choisissez un serveur Discord.</p>
+      <div id="temp-voice-layout" class="roles-workspace" hidden>
+        <form id="temp-voice-form" class="panel roles-editor">
+          <div class="roles-editor-section">
+            <h3>Salon d’entrée</h3>
+            <p class="context stats-description">Un membre rejoint ce salon et MXRP le déplace dans son propre vocal.</p>
+            <label class="raid-toggle"><input type="checkbox" name="enabled"> Activer la création de vocaux</label>
+            <label for="temp-voice-lobby">Salon vocal à rejoindre</label>
+            <select id="temp-voice-lobby" name="lobby"></select>
+            <p class="context stats-description" id="temp-voice-feedback" role="status" hidden></p>
+          </div>
+          <div class="roles-footer"><button class="primary" type="submit">Enregistrer</button></div>
+        </form>
+        <section class="panel">
+          <h3>Dans Discord</h3>
+          <p class="context stats-description">Le propriétaire trouve ses réglages dans le chat du vocal.</p>
+          <ul class="voice-options">
+            <li><strong>Nom et places</strong> pour renommer le vocal et définir sa capacité.</li>
+            <li><strong>Verrouiller / ouvrir</strong> pour contrôler les nouvelles entrées.</li>
+            <li><strong>Masquer / afficher</strong> pour contrôler la visibilité du salon.</li>
+            <li><strong>Accès autorisé</strong> pour laisser entrer certains membres même si le vocal est fermé.</li>
+            <li><strong>Expulser, bannir ou couper le micro</strong> pour modérer ce vocal uniquement.</li>
+          </ul>
+          <p class="context">MXRP supprime le vocal quand il est vide. Si le propriétaire part, un membre encore présent reprend les réglages.</p>
+        </section>
+      </div>
+    </section>
+    <section id="stats-view" hidden>
+      <h2>Salons de statistiques</h2>
+      <p id="stats-empty" class="context">Choisissez un serveur Discord.</p>
+      <div id="stats-settings" class="roles-workspace" hidden>
+        <form id="stats-form" class="panel roles-editor">
+          <div class="roles-editor-section">
+            <h3>Ajouter un compteur</h3>
+            <label for="stats-kind">Statistique</label>
+            <select id="stats-kind" name="kind" required></select>
+            <div class="stats-field" id="stats-target-field" hidden>
+              <label for="stats-target" id="stats-target-label"></label>
+              <select id="stats-target" name="target"></select>
+            </div>
+            <label for="stats-prefix">Nom du compteur</label>
+            <input id="stats-prefix" name="prefix" type="text" maxlength="65" required>
+            <label for="stats-mode">Salon vocal</label>
+            <select id="stats-mode" name="mode">
+              <option value="new">Créer un salon vocal</option>
+              <option value="existing">Utiliser un salon vocal existant</option>
+            </select>
+            <div class="stats-field" id="stats-channel-field" hidden>
+              <label for="stats-channel">Salon à renommer</label>
+              <select id="stats-channel" name="channel"></select>
+            </div>
+          </div>
+          <div class="roles-footer"><button class="primary" type="submit">Ajouter le compteur</button></div>
+          <p class="context self-role-feedback" id="stats-feedback" role="status" hidden></p>
+        </form>
+        <section class="panel">
+          <h3>Compteurs du serveur</h3>
+          <div class="actions"><button id="refresh-stats" type="button" class="quiet">Actualiser les compteurs</button><button id="repair-team-stats" type="button" class="quiet">Relier les compteurs Team</button></div>
+          <p class="context stats-description">MXRP vérifie les compteurs chaque minute et espace les renommages pour respecter le délai Discord.</p>
+          <div id="stats-list" class="roles-stack"></div>
+        </section>
+      </div>
+    </section>
+    <section id="honeypot-view" hidden>
+      <h2>Anti-spam</h2>
+      <p id="honeypot-empty" class="module-status" role="status">Choisissez un serveur Discord.</p>
+      <form id="automod-form" class="panel roles-editor" hidden>
+        <div class="roles-actions">
+          <h3>Automodération des messages</h3>
+          <label class="automod-switch"><input type="checkbox" name="enabled"> Activer l’automodération</label>
+        </div>
+        <p class="context">Active les règles voulues. Ouvre <strong>Configurer</strong> pour régler une règle ou ajouter ses exceptions.</p>
+        <p class="context" id="automod-unavailable" hidden>MXRP doit avoir accès au contenu des messages.</p>
+        <div id="automod-rules" class="automod-grid"></div>
+        <details class="automod-exceptions">
+          <summary>Exceptions pour toutes les règles</summary>
+          <div class="automod-grid">
+            <div><h4>Salons et catégories</h4><div id="automod-channels"></div></div>
+            <div><h4>Rôles</h4><div id="automod-roles"></div></div>
+            <div><h4>Utilisateurs</h4><div id="automod-users"></div></div>
+          </div>
+        </details>
+        <div class="roles-footer"><button type="submit" class="primary">Enregistrer l’automodération</button></div>
+      </form>
+      <dialog id="automod-dialog" class="automod-dialog" aria-labelledby="automod-dialog-title">
+        <div class="automod-dialog-header">
+          <div><h3 id="automod-dialog-title"></h3><p id="automod-dialog-description" class="context"></p></div>
+          <button type="button" class="quiet" id="automod-dialog-close" aria-label="Fermer">×</button>
+        </div>
+        <div id="automod-dialog-body"></div>
+        <div class="automod-dialog-footer">
+          <p class="context">Enregistre sur la page principale pour appliquer les changements.</p>
+          <button type="button" class="primary" id="automod-dialog-done">Terminer</button>
+        </div>
+      </dialog>
+      <form id="honeypot-form" class="panel roles-editor" hidden>
+        <header class="raid-heading"><h3>Protection contre les raids</h3><p class="context">Deux protections à activer séparément sur ce serveur.</p></header>
+        <div class="raid-protection-list">
+          <section class="raid-protection-row">
+            <div>
+              <h4>Salon piège</h4>
+              <p class="context">Un membre qui écrit dans le salon choisi déclenche le piège. Réserve ce salon à cet usage.</p>
+            </div>
+            <div class="raid-controls">
+              <label class="raid-toggle"><input type="checkbox" name="enabled"> Activer le salon piège</label>
+              <div class="raid-field">
+                <label for="honeypot-channel">Salon Discord</label>
+                <select id="honeypot-channel" name="channel"></select>
+              </div>
+            </div>
+          </section>
+          <section class="raid-protection-row">
+            <div>
+              <h4>Arnaques crypto par image</h4>
+              <p class="context">Détecte les arnaques connues dans les publications qui combinent plusieurs images et une mention.</p>
+            </div>
+            <div class="raid-controls">
+              <label class="raid-toggle"><input type="checkbox" name="imageEnabled"> Activer le filtre d’images</label>
+              <p class="context" id="image-spam-unavailable" hidden>L’accès aux pièces jointes Discord doit être activé.</p>
+            </div>
+          </section>
+        </div>
+        <div class="raid-effect">
+          <strong>Action automatique</strong>
+          <p class="context">En cas de déclenchement, MXRP supprime les messages de l’auteur des 3 dernières heures dans les salons qu’il peut modérer, puis l’expulse.</p>
+        </div>
+        <div class="roles-footer"><button type="submit" class="primary">Enregistrer les protections</button></div>
+      </form>
+      <details id="native-protections" class="panel advanced-settings" hidden>
+        <summary>Règles natives de Discord</summary>
+        <div class="template-input-grid native-protection">
+          <form id="automod" class="settings-card">
+            <h3>AutoMod Discord</h3>
+            <p id="automod-hint" class="context"></p>
+            <label>Limite de mentions par message <small>0 désactive cette règle</small><input id="mentions" type="number" min="0" max="50" value="0" required></label>
+            <label class="check"><input id="invites" type="checkbox"> Bloquer les liens d’invitation Discord</label>
+            <label>Mots ou motifs à bloquer <small>Un par ligne</small><textarea id="keywords" rows="4"></textarea></label>
+            <button class="requires-details primary" disabled>Appliquer les règles AutoMod</button>
+          </form>
+          <form id="alert-routing" class="settings-card">
+            <h3>Destination des alertes</h3>
+            <label>Salon d’alertes AutoMod <select id="alerts"></select></label>
+            <button class="requires-server quiet" disabled>Enregistrer la destination</button>
+          </form>
+        </div>
+      </details>
+    </section>
+    <section id="self-roles-view" hidden>
+      <header class="template-heading"><h2>Rôles à choisir</h2><button id="open-captcha" type="button" class="quiet">Configurer le captcha</button></header>
+      <p id="self-roles-empty" class="module-status" role="status">Choisissez un serveur Discord.</p>
+      <div id="self-roles-settings" class="roles-workspace" hidden>
+        <form id="self-roles-form" class="panel roles-editor" novalidate>
+          <div class="roles-editor-section">
+            <h3>Message du panneau</h3>
+            <label for="self-role-channel">Salon de publication</label>
+            <select id="self-role-channel" name="channel" required></select>
+            <label for="self-role-message">Texte du message</label>
+            <textarea id="self-role-message" name="text" rows="4" maxlength="1500" placeholder="Choisissez les rôles qui vous intéressent." required></textarea>
+          </div>
+          <div class="roles-editor-section">
+            <div class="roles-actions">
+              <h3>Boutons de rôle</h3>
+              <button type="button" class="quiet" id="self-role-add">+ Ajouter un bouton</button>
+            </div>
+            <div id="self-role-choices" class="roles-stack"></div>
+          </div>
+          <div class="roles-footer">
+            <button type="button" class="quiet" id="self-role-new">Créer un panneau de rôles</button>
+            <button type="submit" class="primary" id="self-roles-publish">Publier dans Discord</button>
+          </div>
+          <p class="context self-role-feedback" id="self-roles-feedback" role="status" aria-live="polite" hidden></p>
+        </form>
+        <aside class="roles-stack">
+          <section class="panel roles-preview">
+            <div class="roles-actions"><h3>Aperçu</h3><span id="self-role-preview-channel"></span></div>
+            <div class="roles-preview-message">
+              <div id="self-role-preview-text" class="editor-rendered"></div>
+              <div id="self-role-preview-descriptions"></div>
+              <div id="self-role-preview-buttons"></div>
+            </div>
+          </section>
+          <section class="panel">
+            <h3>Panneaux publiés</h3>
+            <div id="self-role-panels" class="roles-stack"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+    <section id="social-view" hidden>
+      <h2>Notifications des réseaux sociaux</h2>
+      <p id="social-empty" class="context">Choisissez un serveur Discord.</p>
+      <div id="social-settings" class="social-workspace" hidden>
+        <section class="panel">
+          <div class="toolbar"><h3>Comptes suivis</h3><button type="button" id="social-new" class="quiet">Ajouter un compte</button></div>
+          <p class="context">Ajoutez autant de comptes et de plateformes que vous le souhaitez sur ce serveur.</p>
+          <div id="social-list" class="social-list"></div>
+        </section>
+        <form id="configuration-social" class="panel social-form">
+          <h3 id="social-form-title">Ajouter un compte</h3>
+          <label>Plateforme<select name="platform">
+            <option value="youtube">YouTube</option>
+            <option value="twitch">Twitch</option>
+            <option value="instagram">Instagram</option>
+            <option value="tiktok">TikTok</option>
+          </select></label>
+          <p id="social-provider-help" class="context"></p>
+          <label id="social-account-field"><span id="social-account-label">Chaîne ou compte</span><input type="text" name="account" maxlength="200" autocomplete="off"></label>
+          <label>Nom affiché dans Discord<input type="text" name="label" maxlength="80" autocomplete="off" placeholder="Ex. MXRP"></label>
+          <label>Salon des notifications<select name="channel" required></select></label>
+          <label class="event-toggle"><input type="checkbox" name="enabled" checked> Surveillance activée</label>
+          <fieldset id="social-credentials" class="social-credentials" hidden>
+            <legend>Identifiants de la plateforme</legend>
+            <label data-social-secret="clientId"><span id="social-client-label">Client ID</span><input type="password" name="clientId" autocomplete="off"></label>
+            <label data-social-secret="clientSecret">Client Secret<input type="password" name="clientSecret" autocomplete="off"></label>
+            <label data-social-secret="accessToken">Jeton longue durée<input type="password" name="accessToken" autocomplete="off"></label>
+            <label data-social-secret="refreshToken">Jeton de renouvellement<input type="password" name="refreshToken" autocomplete="off"></label>
+          </fieldset>
+          <p id="social-local-help" class="context" hidden>Renseignez les identifiants du compte pour activer sa surveillance.</p>
+          <div class="actions compose-actions social-actions">
+            <button class="primary" id="social-save">Enregistrer ce compte</button>
+            <button class="quiet" type="submit" value="add" id="social-save-add">Enregistrer et ajouter un autre</button>
+            <button type="button" id="social-remove" class="quiet" hidden>Retirer le compte</button>
+          </div>
+        </form>
+      </div>
+    </section>
+    <section id="announcement" class="panel" hidden>
+      <div class="toolbar announcement-header">
+        <h2>Messages</h2>
+        <div class="actions">
+          <button type="button" id="announcement-compose-tab" class="quiet" aria-pressed="true">Nouveau message</button>
+          <button type="button" id="announcement-edit-tab" class="quiet" aria-pressed="false">Modifier un message</button>
+        </div>
+      </div>
+      <div id="announcement-setup" class="message-setup" hidden>
+        <p id="announcement-setup-text"></p>
+      </div>
+      <details id="announcement-edit" class="panel" hidden open>
+        <summary>Message publié par MXRP</summary>
+        <form id="announcement-edit-form">
+          <label>Lien du message Discord<input id="announcement-edit-url" type="url" required></label>
+          <button type="button" class="quiet" id="announcement-edit-load">Charger le message</button>
+          <div id="announcement-edit-content" hidden>
+            <label>Nouveau texte<textarea id="announcement-edit-text" rows="6" maxlength="2000"></textarea></label>
+            <p class="context">Les images et GIF joints restent dans le message. La modification ne renvoie pas de mention.</p>
+            <button class="primary" type="submit">Enregistrer sur Discord</button>
+          </div>
+          <p id="announcement-edit-status" class="context" role="status"></p>
+        </form>
+      </details>
+      <form id="announcement-form">
+        <div class="toolbar compose-toolbar"><button type="button" id="announcement-refresh" class="quiet">Actualiser les salons</button></div>
+        <div class="destination-grid">
+          <label>Serveur principal<select id="announcement-guild" required></select></label>
+          <label>Salon principal<select id="announcement-channel" required disabled></select></label>
+        </div>
+        <p class="context" id="announcement-access">Salon manquant ? Autorisez MXRP à le voir dans les permissions Discord, puis actualisez la liste.</p>
+        <details id="extra-destinations" class="settings">
+          <summary>Ajouter d’autres destinations <span id="extra-count"></span></summary>
+          <div class="destination-grid">
+            <label>Autre serveur<select id="extra-guild"></select></label>
+            <label>Autre salon<select id="extra-channel" disabled></select></label>
+          </div>
+          <button type="button" id="extra-add" disabled>Ajouter le salon</button>
+          <ul id="extra-list" class="destination-list"></ul>
+          <p class="context">Les mentions de rôles ou de personnes sont envoyées uniquement dans le serveur principal.</p>
+        </details>
+        <label for="announcement-text">Message</label>
+        <div id="editor-toolbar" class="editor-toolbar" aria-label="Mise en forme">
+          <label class="editor-select">Taille
+            <select id="editor-size">
+              <option value="">Choisir une taille</option>
+              <option value="# ">Grand titre</option>
+              <option value="## ">Titre moyen</option>
+              <option value="### ">Petit titre</option>
+              <option value="">Texte normal</option>
+              <option value="-# ">Petit texte</option>
+            </select>
+          </label>
+          <div class="editor-buttons">
+            <button type="button" data-wrap="**" title="Gras" aria-label="Gras"><strong>G</strong></button>
+            <button type="button" data-wrap="*" title="Italique" aria-label="Italique"><em>I</em></button>
+            <button type="button" data-wrap="__" title="Souligné" aria-label="Souligné"><u>S</u></button>
+            <button type="button" data-wrap="~~" title="Barré" aria-label="Barré"><s>B</s></button>
+            <button type="button" data-prefix="- ">Liste</button>
+            <button type="button" data-prefix="1. ">Liste numérotée</button>
+            <button type="button" data-prefix="> ">Citation</button>
+            <button type="button" data-wrap="`">Code</button>
+            <button type="button" data-wrap="||">Spoiler</button>
+            <button type="button" id="editor-link">Lien</button>
+          </div>
+        </div>
+        <textarea id="announcement-text" rows="7" maxlength="2000" placeholder="Écrivez votre message…"></textarea>
+        <p class="context" id="announcement-count">0 / 2 000</p>
+        <details id="editor-emoji">
+          <summary>Insérer un emoji</summary>
+          <label for="editor-emoji-category">Emojis classiques</label>
+          <select id="editor-emoji-category"></select>
+          <div id="editor-emoji-grid" class="editor-buttons editor-emoji-grid"></div>
+          <label for="editor-server-search">Emojis du serveur</label>
+          <input id="editor-server-search" type="search" placeholder="Rechercher par nom" disabled>
+          <p id="editor-server-status" class="context editor-server-status" role="status">Choisissez d’abord un serveur.</p>
+          <div id="editor-server-grid" class="server-emoji-grid"></div>
+        </details>
+        <details id="editor-preview">
+          <summary>Aperçu du texte</summary>
+          <div id="editor-rendered" class="editor-rendered"></div>
+        </details>
+        <details id="announcement-mentions">
+          <summary>Mentions Discord</summary>
+          <fieldset id="mention-fields" class="mention-fields">
+            <p class="context">Placez le curseur dans le message, puis insérez la mention.</p>
+            <button type="button" id="mention-everyone">Insérer @everyone</button>
+            <label for="mention-role">Rôles à notifier</label>
+            <div class="actions">
+              <select id="mention-role" disabled><option value="">Choisissez d’abord un serveur</option></select>
+              <button type="button" id="mention-add-role" disabled>Insérer le rôle</button>
+            </div>
+            <div class="actions mention-list" id="mention-role-list" aria-live="polite"></div>
+            <label for="mention-users">Identifiants des personnes à notifier</label>
+            <div class="actions">
+              <input type="text" id="mention-users" autocomplete="off" placeholder="Ex. 123456789012345678">
+              <button type="button" id="mention-add-users">Insérer les personnes</button>
+            </div>
+            <p class="context">Séparez les identifiants par des espaces ou des virgules. Dans Discord, le mode développeur permet de copier l’identifiant d’un utilisateur.</p>
+          </fieldset>
+        </details>
+        <label for="announcement-file">Image ou GIF <span class="context">· facultatif, 8 Mo max.</span></label>
+        <input type="file" id="announcement-file" accept="image/png,image/jpeg,image/gif,image/webp">
+        <img id="announcement-preview" alt="Aperçu de la pièce jointe" hidden>
+        <div class="actions compose-actions">
+          <button class="primary" id="announcement-send" disabled>Publier sur Discord</button>
+          <button type="button" class="quiet" id="announcement-clear" hidden>Retirer l’image</button>
+        </div>
+      </form>
+      <section id="announcement-result" class="compose-actions" hidden>
+        <h3>Résultat de la publication</h3>
+        <ul id="announcement-results" class="destination-list"></ul>
+      </section>
+    </section>
+    <section id="connections-view" hidden>
+      <div class="toolbar section-header">
+        <div><h2>Connexions MXRP</h2><p id="connections-status" class="context" role="status"></p></div>
+        <button type="button" id="connections-refresh" class="quiet">Actualiser</button>
+      </div>
+      <div class="panel connections-journal">
+        <ol id="connections-list"></ol>
+      </div>
+    </section>
+    <section id="commands-view" hidden>
+      <header class="template-heading"><h2>Commandes Discord</h2>
+        <button type="button" id="publish-native-commands" class="primary requires-server" disabled>Publier les commandes MXRP</button>
+      </header>
+      <div class="command-directory">
+        <section class="panel">
+          <h3>Configuration</h3>
+          <dl>
+            <dt><code>/configurer</code></dt><dd>Ouvrir les réglages MXRP du serveur. Il faut la permission Gérer le serveur.</dd>
+            <dt><code>/tickets panneau</code></dt><dd>Configurer et publier un panneau de tickets.</dd>
+          </dl>
+        </section>
+        <section class="panel">
+          <h3>Modération</h3>
+          <dl>
+            <dt><code>/clear salon</code></dt><dd>Effacer les derniers messages ou vider le salon.</dd>
+            <dt><code>/clear membre</code></dt><dd>Effacer les messages d’un membre dans le salon actuel.</dd>
+            <dt><code>/clear plage</code></dt><dd>Effacer entre deux messages, bornes incluses.</dd>
+            <dt><code>/mod mute-vocal</code></dt><dd>Couper le micro d’un membre pour une durée en heures.</dd>
+            <dt><code>/mod demute-vocal</code></dt><dd>Lever un mute vocal temporaire avant son échéance.</dd>
+          </dl>
+        </section>
+      </div>
+    </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,214 @@
+package fr.mxrp.host;
+
+import android.content.Context;
+import fi.iki.elonen.NanoHTTPD;
+import org.json.*;
+import java.io.*;
+import java.util.*;
+
+final class Dashboard extends NanoHTTPD {
+    private final Context app;
+    private final Discord bot;
+    private final Templates templates;
+    private final DashboardAuth auth;
+    private final MotoEngine moto;
+    private final MotoAnnouncements announcements;
+    private final java.util.concurrent.Semaphore requests = new java.util.concurrent.Semaphore(6);
+    private final BotProfiles profiles;
+    private final String profile;
+
+    Dashboard(Context context, Discord bot, boolean lan, DashboardAuth auth, MotoEngine moto, BotProfiles profiles, String profile) {
+        super(lan ? "0.0.0.0" : "127.0.0.1", 8765);
+        this.app = context;
+        this.bot = bot;
+        this.templates = new Templates(bot, moto);
+        this.auth = auth;
+        this.moto = moto;
+        this.profiles = profiles;
+        this.profile = profile;
+        this.announcements = new MotoAnnouncements(bot);
+    }
+
+    private Response headers(Response result) {
+        result.addHeader("Cache-Control", "no-store");
+        result.addHeader("X-Content-Type-Options", "nosniff");
+        result.addHeader("X-Frame-Options", "DENY");
+        result.addHeader("Referrer-Policy", "no-referrer");
+        result.addHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob: https://cdn.discordapp.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        return result;
+    }
+    private Response json(Response.Status status, String body) { return headers(newFixedLengthResponse(status, "application/json; charset=utf-8", body)); }
+    private Response error(Response.Status status, String message) {
+        try { return json(status, Discord.obj("error", message).toString()); }
+        catch (JSONException e) { return json(status, "{}"); }
+    }
+    @Override public Response serve(IHTTPSession request) {
+        if (!requests.tryAcquire()) return error(Response.Status.SERVICE_UNAVAILABLE, "Tableau de bord occupé.");
+        try { return handle(request); }
+        finally { requests.release(); }
+    }
+    private Response handle(IHTTPSession request) {
+        String path = request.getUri();
+        Method method = request.getMethod();
+        if (method == Method.GET && path.matches("/(|host\\.js|moto/(|app\\.js|editor\\.js|configuration\\.js|style\\.css|logo\\.png))")) {
+            String file = path.endsWith("/") ? "moto-index.html" : path.equals("/host.js") ? "app.js" : "moto-" + path.substring(6);
+            String mime = path.endsWith("/") ? "text/html" : path.endsWith(".js") ? "application/javascript" : path.endsWith(".png") ? "image/png" : "text/css";
+            try (var input = app.getAssets().open(file); var output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                for (int size; (size = input.read(buffer)) != -1;) output.write(buffer, 0, size);
+                byte[] data = output.toByteArray();
+                return headers(newFixedLengthResponse(Response.Status.OK, mime.equals("image/png") ? mime : mime + "; charset=utf-8", new ByteArrayInputStream(data), data.length));
+            } catch (IOException e) { return error(Response.Status.NOT_FOUND, "Page indisponible."); }
+        }
+        boolean legacy = path.startsWith("/moto/api/");
+        if (legacy) path = path.substring(5);
+        if (!path.startsWith("/api/")) return error(Response.Status.NOT_FOUND, "Page inconnue.");
+        String session = request.getCookies().read(DashboardAuth.COOKIE);
+        boolean allowed = session != null && auth.allowed(session);
+        if (legacy && method == Method.GET && path.equals("/api/session")) {
+            boolean configured = DashboardAuth.configured(bot.prefs);
+            try { return json(Response.Status.OK, Discord.obj("authenticated", allowed, "setup", !configured, "local", configured).toString()); }
+            catch (JSONException e) { return error(Response.Status.SERVICE_UNAVAILABLE, "Session indisponible."); }
+        }
+        boolean login = method == Method.POST && path.equals("/api/login");
+        if (!login && !allowed)
+            return error(Response.Status.UNAUTHORIZED, "Connecte-toi au tableau de bord.");
+        try {
+            String selected = request.getHeaders().getOrDefault("x-mxrp-bot", BotProfiles.MAIN);
+            if (BotProfiles.MAIN.equals(profile) && allowed && !BotProfiles.MAIN.equals(selected) &&
+                !path.equals("/api/bot-profiles") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
+                return profiles.api(selected).handle(request);
+            JSONObject body = new JSONObject();
+            if (method == Method.POST) {
+                String mime = request.getHeaders().getOrDefault("content-type", "");
+                long length = Long.parseLong(request.getHeaders().getOrDefault("content-length", "0"));
+                long max = legacy && path.equals("/api/annonces/publier") ? 11210000 :
+                    legacy && path.endsWith("/automod") ? 160000 : 65536;
+                if (!mime.startsWith("application/json") || length < 2 || length > max)
+                    return error(Response.Status.BAD_REQUEST, "Requête JSON invalide ou trop volumineuse.");
+                var files = new HashMap<String, String>();
+                request.parseBody(files);
+                body = new JSONObject(files.getOrDefault("postData", ""));
+            }
+            if (login) {
+                String created = auth.login(body.getString("password"));
+                return sessionCookie(created, 28800);
+            }
+            if (method == Method.POST && path.equals("/api/logout")) {
+                auth.logout(session);
+                return sessionCookie("", 0);
+            }
+            Object result;
+            if (legacy) result = motoRoute(path, method, body);
+            else if (method == Method.GET) result = get(path, request.getParms());
+            else if (method == Method.POST) result = post(path, body);
+            else return error(Response.Status.METHOD_NOT_ALLOWED, "Méthode inconnue.");
+            if (result == null) return error(Response.Status.NOT_FOUND, "Fonction inconnue.");
+            return json(Response.Status.OK, result.toString());
+        } catch (DashboardAuth.Denied e) {
+            return error(Response.Status.UNAUTHORIZED, e.getMessage());
+        } catch (Discord.Error e) {
+            return error(e.code >= 500 ? Response.Status.SERVICE_UNAVAILABLE : Response.Status.BAD_REQUEST, e.getMessage());
+        } catch (JSONException | IllegalArgumentException e) {
+            return error(Response.Status.BAD_REQUEST, e.getMessage());
+        } catch (Exception e) {
+            return error(Response.Status.SERVICE_UNAVAILABLE, "Action interrompue. Vérifie la connexion du téléphone et l’état du bot.");
+        }
+    }
+    private Object motoRoute(String path, Method method, JSONObject body) throws Exception {
+        if (method == Method.GET) {
+            if (path.startsWith("/api/configuration/")) return moto.configuration(path.substring(19), null, true);
+            if (path.startsWith("/api/annonces/")) return announcements.get(path.substring(14));
+            if (path.equals("/api/connexions")) return moto.connections();
+            if (path.equals("/api/logs/mxrp-application") || path.equals("/api/logs/mxrp-ragdoll")) return Discord.obj("log", moto.log());
+            if (path.equals("/api/bots")) {
+                var engine = Discord.obj("name", "mxrp-application", "state", moto.running() ? "running" : "stopped",
+                    "boot", bot.prefs.getBoolean("boot", true), "tokenConfigured", !bot.token.isEmpty(),
+                    "discordInvite", moto.invite().optString("invite"));
+                return Discord.obj("bots", Discord.array(engine, moto.webhookStatus()));
+            }
+        }
+        if (method == Method.POST) {
+            if (path.startsWith("/api/configuration/")) return moto.configuration(path.substring(19), body, true);
+            if (path.equals("/api/annonces/publier")) return announcements.publish(body);
+            if (path.equals("/api/annonces/modifier")) return announcements.edit(body);
+            if (path.equals("/api/mxrp-token")) return post("/api/bot-token", body);
+            if (path.equals("/api/mxrp-webhook")) return moto.webhookEdit(body);
+            if (path.equals("/api/bots") && body.optString("name").equals("mxrp-ragdoll")) {
+                moto.webhookAction(body.getString("action"));
+                return Discord.obj("ok", true);
+            }
+            if (path.equals("/api/bots") && body.optString("name").equals("mxrp-application")) {
+                moto.control(body.getString("action"));
+                return Discord.obj("ok", true);
+            }
+        }
+        return null;
+    }
+    private Response sessionCookie(String value, int seconds) {
+        var response = json(Response.Status.OK, "{\"ok\":true}");
+        response.addHeader("Set-Cookie", DashboardAuth.COOKIE + "=" + value +
+            "; Path=/; Max-Age=" + seconds + "; HttpOnly; Secure; SameSite=Strict");
+        return response;
+    }
+    private Object get(String path, Map<String, String> query) throws Exception {
+        switch (path) {
+            case "/api/bot-profiles": return profiles.list();
+            case "/api/status":
+                boolean configured = !bot.prefs.getString("token", "").isEmpty();
+                boolean connected = configured && bot.token.equals(bot.prefs.getString("token", "")) &&
+                    bot.connection().equals("Discord • connecté");
+                return Discord.obj("state", HostService.state, "discord", bot.connection(),
+                    "configured", configured, "connected", connected,
+                    "bot", configured ? bot.prefs.getString("verifiedBotName", "") : "",
+                    "invite", configured ? Discord.invitation(bot.prefs.getString("verifiedBotId", "")) : "");
+            case "/api/templates": return templates.all();
+            case "/api/guilds": return bot.guilds();
+            case "/api/template-targets": return templates.targets(Discord.id(query.getOrDefault("guild", "")));
+            case "/api/member-search": return bot.searchMembers(Discord.id(query.getOrDefault("guild", "")), query.getOrDefault("q", ""));
+            case "/api/details": return bot.details(Discord.id(query.getOrDefault("guild", "")));
+            default: return null;
+        }
+    }
+    private Object post(String path, JSONObject body) throws Exception {
+        if (path.equals("/api/bot-profiles")) {
+            String secret = BotToken.fromClipboard(body.getString("token"));
+            return profiles.add(secret, bot.verifyToken(secret));
+        }
+        if (path.equals("/api/bot-token")) {
+            String secret = BotToken.fromClipboard(body.getString("token"));
+            var identity = bot.verifyToken(secret);
+            String username = identity.getString("username");
+            String id = identity.getString("id");
+            profiles.checkIdentity(profile, id);
+            if (!bot.prefs.edit().putString("token", secret)
+                .putString("verifiedBotName", username).putString("verifiedBotId", id).commit())
+                throw new Discord.Error(503, "Impossible d’enregistrer le jeton sur cet appareil.");
+            ((HostService)app).reloadProfile(profiles, profile);
+            return Discord.obj("ok", true, "bot", username, "invite", Discord.invitation(id));
+        }
+        if (path.equals("/api/template-save")) {
+            templates.save(body.getString("key"), body.getJSONObject("template"));
+            return Discord.obj("ok", true);
+        }
+        if (path.equals("/api/template-delete")) {
+            templates.remove(body.getString("key"));
+            return Discord.obj("ok", true);
+        }
+        String guild = Discord.id(body.optString("guild"));
+        switch (path) {
+            case "/api/template-preview": return templates.preview(guild, body);
+            case "/api/template-apply": return templates.apply(guild, body);
+            case "/api/moderate":
+                bot.moderate(guild, body.getString("action"), Discord.id(body.getString("target")),
+                    body.optInt("minutes", 10), body.optString("reason"), "tableau de bord"); break;
+            case "/api/purge":
+                return Discord.obj("deleted", bot.purge(guild, Discord.id(body.getString("channel")), body.getInt("count"), "tableau de bord"));
+            case "/api/options": bot.configure(guild, body); break;
+            case "/api/automod": bot.autoMod(guild, body); break;
+            case "/api/commands": bot.installCommands(guild); break;
+            default: return null;
+        }
+        return Discord.obj("ok", true);
+    }
+}

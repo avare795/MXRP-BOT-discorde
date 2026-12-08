@@ -1,0 +1,946 @@
+const byId = id => document.getElementById(id);
+const login = byId("login");
+const dashboard = byId("dashboard");
+const serverContext = byId("configuration-guild");
+let activeLog = null;
+let busy = false;
+let section = "announcement";
+let serverList = [];
+let serverListRequest;
+const botProfileKey = "mxrp:active-bot";
+const chosenBot = sessionStorage.getItem(botProfileKey) || "main";
+const botProfileHeaders = {"X-MXRP-Bot": chosenBot};
+const serverChoiceKey = "mxrp:selected-guild:" + chosenBot;
+const botProfiles = byId("bot-profiles");
+botProfiles.onchange = () => {
+  sessionStorage.setItem(botProfileKey, botProfiles.value);
+  location.reload();
+};
+async function loadBotProfiles() {
+  const profiles = await request("/api/bot-profiles");
+  if (!profiles.some(profile => profile.id === chosenBot)) {
+    sessionStorage.setItem(botProfileKey, "main");
+    location.reload();
+    return false;
+  }
+  botProfiles.replaceChildren(...profiles.map(profile => new Option(profile.name, profile.id)));
+  botProfiles.value = chosenBot;
+  byId("bot-profile-picker").hidden = false;
+  byId("managed-bots").replaceChildren(...profiles.map(profile => element("li",
+    profile.name + (profile.id === chosenBot ? " · actif" : ""))));
+  return true;
+}
+byId("manage-bots").onclick = () => {
+  byId("host-settings-tab").click();
+  byId("add-bot-settings").open = true;
+  byId("add-bot-settings").scrollIntoView({block: "nearest"});
+  byId("add-bot-form").elements.token.focus();
+};
+byId("add-bot-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const feedback = byId("add-bot-feedback");
+  void perform(async () => {
+    feedback.textContent = "Vérification auprès de Discord…";
+    try {
+      const result = await request("/api/bot-profiles", {token: form.elements.token.value});
+      form.reset();
+      sessionStorage.setItem(botProfileKey, result.id);
+      location.reload();
+    } catch (error) {
+      feedback.textContent = error.message;
+    }
+  });
+});
+serverContext.addEventListener("change", () => sessionStorage.setItem(serverChoiceKey, serverContext.value));
+let localDashboard = false;
+
+function notice(message = "") {
+  byId("notice").textContent = message;
+  byId("notice").hidden = !message;
+}
+
+async function request(path, body) {
+  const options = body ? {
+    method: "POST",
+    headers: {...botProfileHeaders, "Content-Type": "application/json", "X-Bot-Panel": "1"},
+    body: JSON.stringify(body),
+  } : {headers: botProfileHeaders};
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error || "MXRP Host ne répond pas.");
+    error.status = response.status;
+    if (response.status === 401 && !path.endsWith("/login")) {
+      byId("dashboard-shell").hidden = byId("account-controls").hidden = byId("bot-overview").hidden = true;
+      login.hidden = false;
+    }
+    throw error;
+  }
+  return data;
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+async function showLog(name) {
+  activeLog = name;
+  byId("journal-title").textContent = `Journal · ${name}`;
+  byId("journal").hidden = false;
+  const {log} = await request(`/moto/api/logs/${name}`);
+  if (activeLog === name) byId("log").textContent = log || "Aucune entrée.";
+}
+
+function destinationForm(channel = null) {
+  const settings = element("details", "");
+  const mentionNames = {none: "Sans mention", everyone: "@everyone", role: "Rôle Discord"};
+  settings.append(element("summary", channel ? `${channel.label} · ${mentionNames[channel.mention]}` : "Ajouter un salon Discord"));
+  const form = element("form", "");
+  function field(caption, type, value = "") {
+    const label = element("label", caption);
+    const input = element("input", "");
+    input.type = type;
+    input.value = value;
+    label.append(input);
+    form.append(label);
+    return {label, input};
+  }
+  const name = field("Nom du serveur ou du salon", "text", channel?.label).input;
+  name.required = true;
+  name.maxLength = 80;
+  const webhook = field(channel ? "Nouvelle URL du webhook (facultatif)" : "URL du webhook Discord", "password").input;
+  webhook.required = !channel;
+  webhook.autocomplete = "off";
+  webhook.spellcheck = false;
+  const mentionLabel = element("label", "Mention à la publication");
+  const mention = element("select", "");
+  for (const [value, title] of Object.entries(mentionNames)) {
+    const option = element("option", title);
+    option.value = value;
+    mention.append(option);
+  }
+  mention.value = channel?.mention || "none";
+  mentionLabel.append(mention);
+  form.append(mentionLabel);
+  const role = field("Identifiant du rôle Discord", "text", channel?.role);
+  role.input.inputMode = "numeric";
+  role.input.pattern = "[0-9]{16,22}";
+  function displayRole() {
+    role.input.required = mention.value === "role";
+    role.label.hidden = !role.input.required;
+    role.input.disabled = role.label.hidden;
+  }
+  mention.addEventListener("change", displayRole);
+  displayRole();
+  const buttons = element("div", "", "actions");
+  buttons.append(element("button", "Enregistrer", "primary"));
+  if (channel) {
+    const remove = element("button", "Retirer le salon");
+    remove.type = "button";
+    remove.addEventListener("click", () => {
+      if (!window.confirm(`Retirer « ${channel.label} » des annonces ?`)) return;
+      perform(async () => {
+        await request("/moto/api/mxrp-webhook", {id: channel.id, action: "remove"});
+        await refresh();
+        notice("Salon retiré.");
+      });
+    });
+    buttons.append(remove);
+  }
+  form.append(buttons);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    perform(async () => {
+      await request("/moto/api/mxrp-webhook", {
+        id: channel?.id, label: name.value, url: webhook.value.trim(),
+        mention: mention.value, role: role.input.value.trim(),
+      });
+      webhook.value = "";
+      await refresh();
+      notice("Salon enregistré.");
+    });
+  });
+  settings.append(form);
+  return settings;
+}
+
+function botCard(bot) {
+  const card = element("article", "", "panel service-card");
+  const state = {running: "En cours", stopped: "Arrêté", unknown: "Indisponible"}[bot.state];
+  const titles = {
+    "mxrp-application": ["Application Discord", "Connexion et modules du bot"],
+  };
+  const [title, description] = titles[bot.name] || [bot.name, ""];
+  const heading = element("div", "", "service-heading");
+  const name = element("div", "", "service-name");
+  name.append(element("h3", title));
+  if (description) name.append(element("p", description));
+  heading.append(name, element("span", state, `status ${bot.state}`));
+  card.append(heading, element("p", bot.boot ? "Démarrage automatique activé" : "Démarrage automatique désactivé", "boot-state"));
+  const buttons = element("div", "", "actions");
+  for (const [action, label] of [
+    ["start", "Démarrer"], ["stop", "Arrêter"], ["restart", "Relancer"], ["logs", "Journal"],
+  ]) {
+    const button = element("button", label, action === "start" ? "primary" : action === "logs" ? "quiet" : "");
+    button.type = "button";
+    button.disabled = (action === "start" && bot.state === "running") || (action === "stop" && bot.state === "stopped");
+    button.addEventListener("click", () => perform(async () => {
+      if (action === "logs") return showLog(bot.name);
+      button.disabled = true;
+      try {
+        await request("/moto/api/bots", {name: bot.name, action});
+        await refresh();
+      } finally {
+        button.disabled = (action === "start" && bot.state === "running") || (action === "stop" && bot.state === "stopped");
+      }
+    }));
+    buttons.append(button);
+  }
+  card.append(buttons);
+  if (bot.discordInvite) {
+      const invite = element("a", "Inviter le bot sur Discord");
+      invite.href = bot.discordInvite;
+      invite.target = "_blank";
+      invite.rel = "noopener noreferrer";
+      invite.className = "invite";
+      card.append(invite);
+  }
+  if (typeof bot.tokenConfigured === "boolean") {
+    const credentials = element("details", "", "settings");
+    credentials.append(element("summary", bot.tokenConfigured ? "Remplacer le jeton du bot Discord" : "Enregistrer le jeton du bot Discord"));
+    const configure = element("button", "Ouvrir Connexion du bot", "primary");
+    configure.type = "button";
+    configure.onclick = () => byId("host-settings-tab").click();
+    credentials.append(configure);
+    card.append(credentials);
+  }
+  if (Array.isArray(bot.destinations)) {
+    const settings = element("details", "", "settings");
+    settings.append(element("summary", `Salons Discord (${bot.destinations.length})`));
+    settings.append(...bot.destinations.map(destinationForm), destinationForm());
+    card.append(settings);
+  }
+  return card;
+}
+
+function renderBotOverview(info) {
+  byId("bot-overview-title").textContent = info.bot ? "Bot Discord · " + info.bot : "Connexion Discord";
+  byId("bot-overview-state").textContent = !info.configured ? "Aucun jeton enregistré." :
+    info.connected ? "Jeton enregistré • Bot connecté à Discord." :
+      "Jeton enregistré • " + (info.discord?.replace(/^Discord • /, "") || "connexion en cours.");
+  byId("bot-overview-configure").hidden = info.configured;
+  const link = byId("bot-overview-invite");
+  let invite;
+  try { invite = info.invite && new URL(info.invite); } catch {}
+  link.hidden = !invite || invite.origin !== "https://discord.com" || invite.pathname !== "/oauth2/authorize";
+  if (link.hidden) link.removeAttribute("href");
+  else link.href = invite.href;
+}
+
+let botOverviewRequest;
+function refreshBotOverview() {
+  if (!botOverviewRequest) botOverviewRequest = request("/api/status").then(renderBotOverview)
+    .catch(error => {
+      if (error.status !== 401) byId("bot-overview-state").textContent = "Impossible de lire l’état du bot. Actualisation automatique en cours.";
+    }).finally(() => { botOverviewRequest = null; });
+  return botOverviewRequest;
+}
+
+setInterval(() => {
+  if (!document.hidden && !byId("bot-overview").hidden) void refreshBotOverview();
+}, 8000);
+
+async function refresh() {
+  const {bots: services} = await request("/moto/api/bots");
+  const bots = services.filter(bot => bot.name === "mxrp-application");
+  bots.sort((first, second) => {
+    if (first.name === "mxrp-application") return -1;
+    if (second.name === "mxrp-application") return 1;
+    return first.name.localeCompare(second.name);
+  });
+  const running = bots.filter(bot => bot.state === "running").length;
+  byId("service-count").textContent = bots.length ? `${running} sur ${bots.length} en cours` : "";
+  byId("bots").replaceChildren(...(bots.length ? bots.map(botCard) : [
+    element("p", "Aucun service Discord disponible.", "panel"),
+  ]));
+  if (activeLog) await showLog(activeLog);
+}
+
+async function load() {
+  const state = await request("/moto/api/session");
+  localDashboard = state.local;
+  byId("dashboard-shell").hidden = byId("logout").hidden = byId("account-controls").hidden =
+    byId("bot-overview").hidden = !state.authenticated;
+  if (!state.authenticated) byId("dashboard").hidden = true;
+  showSection(state.authenticated ? section : null);
+  login.hidden = state.authenticated;
+  login.querySelector("form").hidden = state.setup && !state.local;
+  byId("password").autocomplete = state.setup ? "new-password" : "current-password";
+  byId("login-title").textContent = state.setup ? "Première connexion" : "Connexion";
+  byId("login-button").textContent = state.setup ? "Créer le mot de passe" : "Se connecter";
+  byId("login-help").textContent = state.setup
+    ? "Enregistrez le mot de passe dans l’application MXRP Host."
+    : "";
+  if (state.authenticated) {
+    if (!(await loadBotProfiles())) return;
+    void refreshBotOverview();
+    await loadServerList();
+    document.dispatchEvent(new Event("host:authenticated"));
+  }
+}
+
+async function perform(action) {
+  if (busy) return;
+  busy = true;
+  notice();
+  try {
+    await action();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    busy = false;
+  }
+}
+
+login.querySelector("form").addEventListener("submit", event => {
+  event.preventDefault();
+  perform(async () => {
+    await request("/moto/api/login", {password: byId("password").value});
+    byId("password").value = "";
+    await load();
+  });
+});
+byId("logout").addEventListener("click", () => perform(async () => {
+  await request("/moto/api/logout", {});
+  activeLog = null;
+  byId("journal").hidden = true;
+  byId("log").textContent = "";
+  section = "announcement";
+  serverList = [];
+  serverContext.value = "";
+  await load();
+}));
+byId("refresh").addEventListener("click", () => perform(refresh));
+byId("close-log").addEventListener("click", () => {
+  activeLog = null;
+  byId("journal").hidden = true;
+});
+
+const guildSelect = byId("announcement-guild");
+const channelSelect = byId("announcement-channel");
+const extraGuild = byId("extra-guild");
+const extraChannel = byId("extra-channel");
+const extraAdd = byId("extra-add");
+const destinations = new Map();
+const deliveries = new Map();
+const nonces = new Map();
+const textInput = byId("announcement-text");
+const fileInput = byId("announcement-file");
+const preview = byId("announcement-preview");
+const mentionBox = byId("announcement-mentions");
+const mentionEveryone = byId("mention-everyone");
+const mentionUsers = byId("mention-users");
+const roleSelect = byId("mention-role");
+const roleAdd = byId("mention-add-role");
+const selectedRoles = new Map();
+const selectedUsers = new Set();
+let everyoneInserted = false;
+let previewUrl;
+let channelRequest = 0;
+let roleRequest = 0;
+let extraRequest = 0;
+
+function showSection(current) {
+  byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
+  byId("announcement").hidden = current !== "announcement";
+  byId("tickets-view").hidden = current !== "tickets";
+  byId("members-view").hidden = current !== "members";
+  byId("logs-view").hidden = current !== "logs";
+  byId("social-view").hidden = current !== "social";
+  byId("self-roles-view").hidden = current !== "self-roles";
+  byId("honeypot-view").hidden = current !== "honeypot";
+  byId("stats-view").hidden = current !== "stats";
+  byId("temp-voice-view").hidden = current !== "temp-voice";
+  byId("commands-view").hidden = current !== "commands";
+  byId("connections-view").hidden = current !== "connections";
+  dashboard.hidden = current !== "services";
+  byId("services-tab").setAttribute("aria-expanded", String(current === "services"));
+  for (const [tab, view] of [["models", "models-view"], ["moderation", "moderation-view"], ["host-settings", "host-settings-view"]]) {
+    const active = current === tab;
+    byId(view).hidden = !active;
+    byId(tab + "-tab").setAttribute("aria-pressed", String(active));
+  }
+  const serverPicker = byId("server-context");
+  const serverSlot = byId(current === "models" ? "template-server-slot" : "server-context-home");
+  if (serverPicker.parentElement !== serverSlot) serverSlot.append(serverPicker);
+  serverPicker.hidden = !current || ["announcement", "connections", "services", "host-settings"].includes(current);
+  document.dispatchEvent(new CustomEvent("host:section", {detail: current}));
+  byId("announcement-tab").setAttribute("aria-pressed", String(current === "announcement"));
+  byId("tickets-tab").setAttribute("aria-pressed", String(current === "tickets"));
+  byId("members-tab").setAttribute("aria-pressed", String(current === "members"));
+  byId("logs-tab").setAttribute("aria-pressed", String(current === "logs"));
+  byId("social-tab").setAttribute("aria-pressed", String(current === "social"));
+  byId("self-roles-tab").setAttribute("aria-pressed", String(current === "self-roles"));
+  byId("honeypot-tab").setAttribute("aria-pressed", String(current === "honeypot"));
+  byId("stats-tab").setAttribute("aria-pressed", String(current === "stats"));
+  byId("temp-voice-tab").setAttribute("aria-pressed", String(current === "temp-voice"));
+  byId("commands-tab").setAttribute("aria-pressed", String(current === "commands"));
+  byId("connections-tab").setAttribute("aria-pressed", String(current === "connections"));
+  const navigation = byId("navigation");
+  const selected = navigation.querySelector('button[aria-pressed="true"]');
+  byId("dashboard-menu-label").textContent = selected?.textContent || ({services: "Services du bot", "host-settings": "Réglages"})[current] || "Menu";
+  const toggle = byId("dashboard-menu-toggle");
+  const restoreFocus = navigation.contains(document.activeElement) && toggle.getAttribute("aria-expanded") === "true";
+  toggle.setAttribute("aria-expanded", "false");
+  if (restoreFocus) toggle.focus();
+}
+
+for (const tab of ["models", "moderation", "host-settings"]) {
+  byId(tab + "-tab").onclick = () => {
+    notice();
+    section = tab;
+    showSection(section);
+  };
+}
+byId("bot-overview-configure").onclick = () => byId("host-settings-tab").click();
+
+function messageMode(editing) {
+  byId("announcement-edit").hidden = !editing;
+  byId("announcement-form").hidden = editing;
+  byId("announcement-compose-tab").setAttribute("aria-pressed", String(!editing));
+  byId("announcement-edit-tab").setAttribute("aria-pressed", String(editing));
+}
+byId("announcement-compose-tab").onclick = () => messageMode(false);
+byId("announcement-edit-tab").onclick = () => messageMode(true);
+
+byId("dashboard-menu-toggle").addEventListener("click", event => {
+  const toggle = event.currentTarget;
+  toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+});
+byId("commands-tab").addEventListener("click", () => {
+  notice();
+  section = "commands";
+  showSection(section);
+});
+
+const connectionLabels = {
+  start: "Processus MXRP démarré", stop: "Signal d’arrêt reçu", exit: "Processus terminé",
+  fatal: "Erreur du processus", connected: "Connecté à Discord", disconnect: "Connexion Discord perdue",
+  reconnecting: "Reconnexion en cours", gateway_error: "Erreur de connexion", login_error: "Connexion initiale en échec",
+  command_error: "Enregistrement d’une commande en échec",
+};
+const connectionReasons = {
+  ENOTFOUND: "Nom de serveur introuvable (DNS)", EAI_AGAIN: "DNS temporairement indisponible",
+  ETIMEDOUT: "Délai de connexion dépassé", UND_ERR_CONNECT_TIMEOUT: "Délai de connexion dépassé",
+  ECONNRESET: "Connexion interrompue", ENETUNREACH: "Réseau inaccessible",
+  1006: "Connexion fermée sans motif transmis", 4000: "Erreur non précisée par Discord",
+  4007: "Session Discord à rouvrir", 4009: "Session Discord expirée",
+};
+const connectionTime = new Intl.DateTimeFormat("fr-FR", {dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Paris"});
+let refreshingConnections = false;
+async function refreshConnections() {
+  if (refreshingConnections) return;
+  refreshingConnections = true;
+  const status = byId("connections-status");
+  const list = byId("connections-list");
+  try {
+    const {events, pid} = await request("/moto/api/connexions");
+    if (section !== "connections") return;
+    const latest = events.findLast(item => item.pid === pid && ["connected", "disconnect", "reconnecting", "login_error", "start", "stop", "exit", "fatal"].includes(item.event));
+    status.textContent = !pid ? "Processus MXRP non détecté." : latest?.event === "connected"
+      ? "MXRP est connecté à Discord." : latest ? connectionLabels[latest.event] : "Processus MXRP actif. Connexion Discord à confirmer.";
+    list.replaceChildren(...events.toReversed().map(item => {
+      const row = element("li", "");
+      const details = [item.code == null ? (item.event === "disconnect" ? "Cause non communiquée" : "")
+        : [item.code, connectionReasons[item.code]].filter(value => value != null).join(" · "),
+      typeof item.duration === "number" ? `Coupure de ${Math.round(item.duration / 1000)} s` : "",
+      item.command ? "/" + item.command : "", `PID ${item.pid}`];
+      row.append(element("time", connectionTime.format(item.at)), element("strong", connectionLabels[item.event] || item.event),
+        element("span", details.filter(Boolean).join(" · "), "context"));
+      return row;
+    }));
+    if (!events.length) list.append(element("li", "Les événements apparaîtront ici après le démarrage du journal.", "context"));
+  } catch (error) {
+    if (section === "connections") status.textContent = error.message;
+  } finally {
+    refreshingConnections = false;
+  }
+}
+byId("connections-tab").addEventListener("click", () => {
+  notice();
+  section = "connections";
+  showSection(section);
+  void refreshConnections();
+});
+byId("connections-refresh").addEventListener("click", refreshConnections);
+setInterval(() => {
+  if (section === "connections" && !document.hidden && !byId("dashboard-shell").hidden) void refreshConnections();
+}, 15_000);
+
+function options(select, prompt, entries, label) {
+  const placeholder = element("option", prompt);
+  placeholder.value = "";
+  select.replaceChildren(placeholder);
+  for (const entry of entries) {
+    const option = element("option", label(entry));
+    option.value = entry.id;
+    select.append(option);
+  }
+}
+
+function populateGuilds(select, initial = select.value) {
+  options(select, serverList.length ? "Choisir un serveur" : "Aucun serveur disponible", serverList, entry => entry.name);
+  if (serverList.some(entry => entry.id === initial)) select.value = initial;
+}
+
+async function loadServerList(force = false) {
+  if (serverListRequest) return serverListRequest;
+  if (serverList.length && !force) return;
+  serverListRequest = (async () => {
+    const current = serverContext.value || sessionStorage.getItem(serverChoiceKey);
+    try {
+      serverList = await request("/moto/api/annonces/serveurs");
+    } catch (error) {
+      if (error.status === 401) throw error;
+      serverList = [];
+      notice(error.message);
+    }
+    byId("announcement-setup").hidden = serverList.length > 0;
+    byId("announcement-setup-text").textContent =
+      "Choisis un serveur après avoir invité le bot. Actualise ensuite les salons.";
+    const preferred = serverList.some(entry => entry.id === current) ? current : serverList.length === 1 ? serverList[0].id : "";
+    populateGuilds(serverContext, preferred);
+    populateGuilds(guildSelect, guildSelect.value || serverContext.value);
+    populateGuilds(extraGuild);
+    byId("announcement-send").disabled = !guildSelect.value || !channelSelect.value;
+    serverContext.dispatchEvent(new Event("change"));
+    if (section === "announcement" && guildSelect.value) await loadChannels();
+  })();
+  try { await serverListRequest; } finally { serverListRequest = null; }
+}
+
+function changeDraft() {
+  nonces.clear();
+  deliveries.clear();
+  byId("announcement-result").hidden = true;
+}
+
+function displayFile() {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  const file = fileInput.files[0];
+  previewUrl = file ? URL.createObjectURL(file) : null;
+  if (previewUrl) preview.src = previewUrl;
+  else preview.removeAttribute("src");
+  preview.hidden = byId("announcement-clear").hidden = !file;
+}
+
+function showLength() {
+  byId("announcement-count").textContent = `${textInput.value.length} / 2 000`;
+}
+
+function renderSelectedRoles() {
+  textInput.dataset.roleMentions = JSON.stringify(Object.fromEntries(selectedRoles));
+  const entries = Array.from(selectedRoles, ([id, name]) => {
+    const button = element("button", `@${name} ×`);
+    button.type = "button";
+    button.setAttribute("aria-label", `Retirer le rôle ${name}`);
+    button.addEventListener("click", () => {
+      selectedRoles.delete(id);
+      renderSelectedRoles();
+      textInput.value = textInput.value.replaceAll(`<@&${id}>`, "");
+      textInput.dispatchEvent(new Event("input", {bubbles: true}));
+    });
+    return button;
+  });
+  byId("mention-role-list").replaceChildren(...entries);
+}
+
+function resetMentions() {
+  for (const id of selectedRoles.keys()) textInput.value = textInput.value.replaceAll(`<@&${id}>`, "");
+  for (const id of selectedUsers) textInput.value = textInput.value.replaceAll(`<@${id}>`, "");
+  if (everyoneInserted) textInput.value = textInput.value.replace(/(?<!\w)@everyone\b/g, "");
+  selectedRoles.clear();
+  selectedUsers.clear();
+  everyoneInserted = false;
+  mentionUsers.value = "";
+  renderSelectedRoles();
+  textInput.dispatchEvent(new Event("input", {bubbles: true}));
+}
+
+function insertMention(text) {
+  const {value, selectionStart: start, selectionEnd: end, maxLength} = textInput;
+  const before = start > 0 && !/\s/.test(value[start - 1]) ? " " : "";
+  const after = end === value.length || /[\p{L}\p{N}<@]/u.test(value[end]) ? " " : "";
+  const insertion = before + text + after;
+  if (value.length + insertion.length - (end - start) > maxLength) {
+    notice("Le message et ses mentions sont limités à 2 000 caractères.");
+    return false;
+  }
+  textInput.setRangeText(insertion, start, end, "end");
+  textInput.focus();
+  return true;
+}
+
+async function loadRoles() {
+  const guild = guildSelect.value;
+  const current = ++roleRequest;
+  roleSelect.disabled = roleAdd.disabled = true;
+  options(roleSelect, guild ? "Chargement…" : "Choisissez d’abord un serveur", [], entry => entry.name);
+  if (!guild) return;
+  try {
+    const roles = await request(`/moto/api/annonces/roles/${guild}`);
+    if (current !== roleRequest) return;
+    options(roleSelect, roles.length ? "Choisir un rôle" : "Aucun rôle disponible", roles, entry => entry.name);
+    roleSelect.disabled = !roles.length;
+  } catch (error) {
+    if (current !== roleRequest) return;
+    options(roleSelect, "Rôles indisponibles", [], entry => entry.name);
+    notice(error.message);
+  }
+}
+
+mentionBox.addEventListener("toggle", () => {
+  if (mentionBox.open) void loadRoles();
+});
+roleSelect.addEventListener("change", () => { roleAdd.disabled = !roleSelect.value; });
+roleAdd.addEventListener("click", () => {
+  if (!roleSelect.value) return;
+  if (selectedRoles.size >= 25 && !selectedRoles.has(roleSelect.value)) {
+    notice("Vous pouvez sélectionner jusqu’à 25 rôles.");
+    return;
+  }
+  const id = roleSelect.value;
+  if (!insertMention(`<@&${id}>`)) return;
+  selectedRoles.set(id, roleSelect.selectedOptions[0].textContent);
+  roleSelect.selectedIndex = 0;
+  roleAdd.disabled = true;
+  renderSelectedRoles();
+  textInput.dispatchEvent(new Event("input", {bubbles: true}));
+});
+mentionEveryone.addEventListener("click", () => {
+  if (!insertMention("@everyone")) return;
+  everyoneInserted = true;
+  textInput.dispatchEvent(new Event("input", {bubbles: true}));
+});
+byId("mention-add-users").addEventListener("click", () => {
+  const ids = [...new Set(mentionUsers.value.trim().split(/[\s,;]+/).filter(Boolean))];
+  const current = [...selectedUsers].filter(id => textInput.value.includes(`<@${id}>`));
+  if (!ids.length || new Set([...ids, ...current]).size > 25 || ids.some(id => !/^\d{16,22}$/.test(id))) {
+    notice("Saisissez jusqu’à 25 identifiants Discord valides, séparés par des espaces ou des virgules.");
+    return;
+  }
+  if (!insertMention(ids.map(id => `<@${id}>`).join(" "))) return;
+  selectedUsers.clear();
+  for (const id of [...current, ...ids]) selectedUsers.add(id);
+  mentionUsers.value = "";
+  textInput.dispatchEvent(new Event("input", {bubbles: true}));
+});
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+    reader.onerror = () => reject(new Error("Impossible de lire le fichier sélectionné."));
+    reader.readAsDataURL(file);
+  });
+}
+
+byId("services-tab").addEventListener("click", () => {
+  section = "services";
+  showSection(section);
+  perform(refresh);
+});
+byId("services-back").onclick = () => byId("host-settings-tab").click();
+byId("announcement-tab").addEventListener("click", () => perform(async () => {
+  section = "announcement";
+  showSection(section);
+  await loadServerList();
+  if (!guildSelect.value && serverContext.value) populateGuilds(guildSelect, serverContext.value);
+  if (channelSelect.options.length <= 1) await loadChannels();
+}));
+serverContext.addEventListener("change", () => {
+  if (textInput.value || fileInput.files.length || destinations.size || guildSelect.value === serverContext.value) return;
+  guildSelect.value = serverContext.value;
+  guildSelect.dispatchEvent(new Event("change"));
+});
+async function loadChannels() {
+  byId("announcement-send").disabled = true;
+  const guild = guildSelect.value;
+  const previous = channelSelect.value;
+  const current = ++channelRequest;
+  const refreshChannels = byId("announcement-refresh");
+  refreshChannels.disabled = true;
+  channelSelect.disabled = true;
+  options(channelSelect, guild ? "Chargement…" : "Choisir d’abord un serveur", [], entry => entry.name);
+  if (!guild) {
+    refreshChannels.disabled = false;
+    return;
+  }
+  notice();
+  try {
+    const channels = await request(`/moto/api/annonces/salons/${guild}`);
+    if (current !== channelRequest) return;
+    options(channelSelect, channels.length ? "Choisir un salon" : "Aucun salon accessible", channels,
+      channelLabel);
+    if (channels.some(entry => entry.id === previous)) channelSelect.value = previous;
+    channelSelect.disabled = !channels.length;
+  } catch (error) {
+    if (current !== channelRequest) return;
+    options(channelSelect, "Salons indisponibles", [], entry => entry.name);
+    notice(error.message);
+  } finally {
+    updatePublishButton();
+    if (current === channelRequest) refreshChannels.disabled = false;
+  }
+}
+function channelLabel(entry) {
+  const name = entry.thread ? `Fil · ${entry.name}` : `#${entry.name}`;
+  return entry.category ? `${entry.category} / ${name}` : name;
+}
+
+function targetFrom(guild, channel) {
+  if (!guild.value || !channel.value) return null;
+  return {guild: guild.value, channel: channel.value, label: `${guild.selectedOptions[0].textContent} · ${channel.selectedOptions[0].textContent}`};
+}
+
+function targetKey(target) {
+  return `${target.guild}/${target.channel}`;
+}
+
+function renderDestinations() {
+  byId("extra-count").textContent = destinations.size ? `(${destinations.size})` : "";
+  byId("extra-list").replaceChildren(...Array.from(destinations, ([key, target]) => {
+    const item = element("li", "");
+    const remove = element("button", "Retirer", "quiet");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Retirer ${target.label}`);
+    remove.addEventListener("click", () => {
+      destinations.delete(key);
+      renderDestinations();
+    });
+    item.append(element("span", target.label), remove);
+    return item;
+  }));
+}
+
+function showDeliveries(targets, failures = new Map()) {
+  const rows = [];
+  for (const target of targets) {
+    const key = targetKey(target);
+    const sent = deliveries.get(key);
+    if (!sent && !failures.has(key)) continue;
+    const item = element("li", "");
+    const details = element("div", "");
+    details.append(element("strong", target.label));
+    if (failures.has(key)) details.append(element("p", failures.get(key), "context"));
+    if (sent?.warning) details.append(element("p", sent.warning, "context"));
+    item.append(details);
+    if (sent) {
+      const link = element("a", "Voir sur Discord", "invite");
+      link.href = sent.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      const modify = element("button", "Modifier", "quiet");
+      modify.type = "button";
+      modify.addEventListener("click", () => {
+        messageMode(true);
+        byId("announcement-edit").open = true;
+        byId("announcement-edit-url").value = sent.url;
+        void loadPublishedMessage();
+      });
+      item.append(link, modify);
+    }
+    rows.push(item);
+  }
+  byId("announcement-results").replaceChildren(...rows);
+  byId("announcement-result").hidden = !rows.length;
+}
+
+extraGuild.addEventListener("change", async () => {
+  const guild = extraGuild.value;
+  const current = ++extraRequest;
+  extraChannel.disabled = extraAdd.disabled = true;
+  options(extraChannel, guild ? "Chargement…" : "Choisir d’abord un serveur", [], channelLabel);
+  if (!guild) return;
+  try {
+    const channels = await request(`/moto/api/annonces/salons/${guild}`);
+    if (current !== extraRequest) return;
+    options(extraChannel, channels.length ? "Choisir un salon" : "Aucun salon accessible", channels, channelLabel);
+    extraChannel.disabled = !channels.length;
+  } catch (error) {
+    if (current === extraRequest) {
+      options(extraChannel, "Salons indisponibles", [], channelLabel);
+      notice(error.message);
+    }
+  }
+});
+extraChannel.addEventListener("change", () => { extraAdd.disabled = !extraChannel.value; });
+extraAdd.addEventListener("click", () => {
+  const target = targetFrom(extraGuild, extraChannel);
+  if (!target) return;
+  const primary = targetFrom(guildSelect, channelSelect);
+  const key = targetKey(target);
+  if (destinations.has(key) || (primary && targetKey(primary) === key)) {
+    notice("Ce salon est déjà sélectionné.");
+    return;
+  }
+  destinations.set(key, target);
+  extraChannel.value = "";
+  extraAdd.disabled = true;
+  renderDestinations();
+  notice();
+});
+guildSelect.addEventListener("change", () => {
+  changeDraft();
+  resetMentions();
+  if (mentionBox.open) void loadRoles();
+  void loadChannels();
+});
+byId("announcement-refresh").addEventListener("click", () => perform(() => loadServerList(true)));
+channelSelect.addEventListener("change", updatePublishButton);
+function updatePublishButton() {
+  byId("announcement-send").disabled = !guildSelect.value || !channelSelect.value || channelSelect.disabled;
+}
+channelSelect.addEventListener("change", () => {
+  const primary = targetFrom(guildSelect, channelSelect);
+  if (primary && destinations.delete(targetKey(primary))) renderDestinations();
+});
+textInput.addEventListener("input", () => {
+  changeDraft();
+  showLength();
+});
+fileInput.addEventListener("change", () => {
+  changeDraft();
+  if (fileInput.files[0]?.size > 8 * 1024 * 1024) {
+    fileInput.value = "";
+    notice("L’image est limitée à 8 Mo.");
+  } else {
+    notice();
+  }
+  displayFile();
+});
+byId("announcement-clear").addEventListener("click", () => {
+  fileInput.value = "";
+  changeDraft();
+  displayFile();
+});
+let loadedMessage = "";
+async function loadPublishedMessage() {
+  const input = byId("announcement-edit-url");
+  const status = byId("announcement-edit-status");
+  const url = input.value.trim();
+  loadedMessage = "";
+  byId("announcement-edit-content").hidden = true;
+  try {
+    const result = await request("/moto/api/annonces/modifier", {url});
+    if (input.value.trim() !== url) return;
+    loadedMessage = url;
+    byId("announcement-edit-text").value = result.message;
+    byId("announcement-edit-content").hidden = false;
+    byId("announcement-edit-text").focus();
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+byId("announcement-edit-load").addEventListener("click", loadPublishedMessage);
+byId("announcement-edit-url").addEventListener("input", () => {
+  loadedMessage = "";
+  byId("announcement-edit-content").hidden = true;
+});
+byId("announcement-edit-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const url = loadedMessage;
+  if (!url) return;
+  const status = byId("announcement-edit-status");
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  try {
+    await request("/moto/api/annonces/modifier", {url, message: byId("announcement-edit-text").value});
+    status.textContent = "Message mis à jour dans Discord.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+
+byId("announcement-form").addEventListener("submit", event => {
+  event.preventDefault();
+  perform(async () => {
+    const primary = targetFrom(guildSelect, channelSelect);
+    const message = textInput.value.trim();
+    const file = fileInput.files[0];
+    if (!primary) throw new Error("Choisissez le serveur et le salon principaux.");
+    if (!message && !file) throw new Error("Écrivez un message ou ajoutez une image.");
+    if (mentionUsers.value.trim()) throw new Error("Cliquez sur « Insérer les personnes » pour les ajouter au message.");
+    const users = [...selectedUsers].filter(id => message.includes(`<@${id}>`));
+    const roles = [...selectedRoles.keys()].filter(id => message.includes(`<@&${id}>`));
+    const mentions = {everyone: everyoneInserted && /(?<!\w)@everyone\b/.test(message), roles, users};
+    const labels = [
+      ...(mentions.everyone ? ["@everyone"] : []),
+      ...roles.map(id => `@${selectedRoles.get(id)}`),
+      ...(users.length ? [`${users.length} personne${users.length > 1 ? "s" : ""}`] : []),
+    ];
+    const targets = [...new Map([[targetKey(primary), primary], ...destinations]).values()];
+    const pending = targets.filter(target => !deliveries.has(targetKey(target)));
+    if (!pending.length) return;
+    const summary = pending.slice(0, 12).map(target => `• ${target.label}`).join("\n")
+      + (pending.length > 12 ? `\n• ${pending.length - 12} autre(s) salon(s) sélectionné(s)` : "");
+    const confirmation = `Publier ce message dans ${pending.length} salon(s) ?\n\n${summary}\n\nMentions : ${labels.join(", ") || "aucune"}.${targets.some(target => target.guild !== primary.guild) && (users.length || roles.length) ? "\nLes rôles et personnes seront mentionnés uniquement dans le serveur principal." : ""}`;
+    if (!window.confirm(confirmation)) return;
+    const send = byId("announcement-send");
+    const fields = [send, guildSelect, channelSelect, textInput, fileInput, extraGuild, extraChannel, extraAdd,
+      byId("announcement-clear"), byId("announcement-refresh"), byId("mention-fields"), ...byId("extra-list").querySelectorAll("button")];
+    const previous = fields.map(field => field.disabled);
+    fields.forEach(field => { field.disabled = true; });
+    send.textContent = `Publication 0 / ${pending.length}`;
+    try {
+      const image = file ? await readFile(file) : undefined;
+      const failures = new Map();
+      for (const [index, target] of pending.entries()) {
+        const key = targetKey(target);
+        if (!nonces.has(key)) nonces.set(key, Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, "0")).join(""));
+        const differentGuild = target.guild !== primary.guild;
+        let content = message;
+        if (differentGuild) {
+          for (const role of roles) content = content.replaceAll(`<@&${role}>`, "");
+          for (const user of users) content = content.replaceAll(`<@${user}>`, "");
+        }
+        try {
+          const result = await request("/moto/api/annonces/publier", {
+            guild: target.guild, channel: target.channel, message: content, image, nonce: nonces.get(key),
+            mentions: differentGuild ? {everyone: mentions.everyone} : mentions,
+          });
+          deliveries.set(key, result);
+        } catch (error) {
+          failures.set(key, error.message);
+        }
+        send.textContent = `Publication ${index + 1} / ${pending.length}`;
+      }
+      if (failures.size) {
+        showDeliveries(targets, failures);
+        notice(`${targets.length - failures.size} sur ${targets.length} envoyé(s). Relancez la publication pour réessayer les salons en échec.`);
+      } else {
+        const results = new Map(deliveries);
+        textInput.value = fileInput.value = "";
+        displayFile();
+        resetMentions();
+        destinations.clear();
+        renderDestinations();
+        for (const [key, result] of results) deliveries.set(key, result);
+        showDeliveries(targets);
+        notice(`Message publié dans ${targets.length} salon(s).`);
+      }
+    } finally {
+      fields.forEach((field, index) => { field.disabled = previous[index]; });
+      send.textContent = "Publier sur Discord";
+    }
+  });
+});
+perform(load);
+
