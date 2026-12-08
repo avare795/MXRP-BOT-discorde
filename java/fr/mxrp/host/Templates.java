@@ -175,10 +175,10 @@ final class Templates {
         var roleList = (JSONArray)bot.rest("GET", root + "/roles", null);
         var channelList = (JSONArray)bot.rest("GET", root + "/channels", null);
         String botId = ((JSONObject)bot.rest("GET", "/users/@me", null)).getString("id");
-        boolean publish = team || input.optBoolean("publish", false);
+        boolean publish = standard || input.optBoolean("publish", false);
         long botPermissions = guildPermissions(root, guild, botId, meta, roleList);
         int systemFlags = meta.optInt("system_channel_flags");
-        boolean disableJoin = team && (systemFlags & SUPPRESS_JOIN_NOTIFICATIONS) == 0;
+        boolean disableJoin = standard && (systemFlags & SUPPRESS_JOIN_NOTIFICATIONS) == 0;
         long required = (1L << 4) | (1L << 28);
         if ((botPermissions & required) != required)
             throw new IllegalArgumentException("Le bot doit avoir Gérer les salons et Gérer les rôles pour déployer le modèle.");
@@ -209,7 +209,7 @@ final class Templates {
             }
             steps.add(new Step(name, "", "", -1, current, false));
         }
-        if (team) steps.get(0).reorder = !above(steps.get(0).current, steps.get(1).current);
+        if (standard) steps.get(0).reorder = !above(steps.get(0).current, steps.get(1).current);
         var formerPilots = team ? find(channelList, "🏁 ESPACE PILOTES", 4, null, "Équipe") : null;
         var used = new HashSet<String>();
         var cats = template.getJSONArray("categories");
@@ -258,7 +258,7 @@ final class Templates {
                     if (current != null && !used.add(current.getString("id")))
                         throw new IllegalArgumentException("Le même salon serait utilisé deux fois. Choisis un autre salon de modération.");
                     int access = !mandatory || statistics || !role.isEmpty() ? 0 : channel.equals(rulesName) && type == 0 ? RULES : MEMBERS;
-                    if (team) {
+                    if (standard) {
                         if (equipment) access = EQUIPMENT;
                         else if (counter) access = STATISTICS;
                         else if (channel.equals(TemplateSetup.TEAM_NEW)) access = WELCOME;
@@ -308,10 +308,10 @@ final class Templates {
                 step.current.optJSONArray("permission_overwrites")));
         }
         TemplateSetup.describe(config, rows, publish);
-        if (team) rows.put(Discord.obj("kind", "Publication", "action", "Publier ou mettre à jour",
+        if (standard) rows.put(Discord.obj("kind", "Publication", "action", "Publier ou mettre à jour",
             "name", TemplateSetup.CONFIG_PANEL, "note", "Bouton privé de configuration du bot."));
         if (standard) TemplateSetup.describeOperations(rows);
-        if (team) {
+        if (standard) {
             rows.put(Discord.obj("kind", "Réglage", "action", "Configurer", "name", TemplateSetup.TEAM_NEW,
                 "note", "Le bot publie un message à chaque arrivée. Le salon est en lecture seule."));
             if (disableJoin) rows.put(Discord.obj("kind", "Réglage", "action", "Désactiver", "name", "Messages d’arrivée de Discord"));
@@ -323,7 +323,7 @@ final class Templates {
             if (publish || mandatory) {
                 try {
                     setup.check(guild);
-                    if (team) setup.checkWelcome(guild);
+                    if (standard) setup.checkWelcome(guild);
                     if (disableJoin && (botPermissions & (1L << 5)) == 0)
                         throw new IllegalArgumentException("Le bot doit avoir Gérer le serveur pour désactiver les messages d’arrivée de Discord.");
                 }
@@ -376,7 +376,7 @@ final class Templates {
                     roles.put(step.name, current.getString("id"));
                     continue;
                 }
-                if (team && step.type == 4 && categories.isEmpty() && placeOwner(root, roles)) modified++;
+                if (standard && step.type == 4 && categories.isEmpty() && placeOwner(root, roles, staffName)) modified++;
                 if (current == null) {
                     body.put("type", step.type);
                     if (step.type == 4 && !step.role.isEmpty()) body.put("permission_overwrites",
@@ -423,7 +423,7 @@ final class Templates {
             var issues = new ArrayList<String>();
             try { setup.finish(guild, key, config, roles, channels, categories, publish, published); }
             catch (Exception error) { issues.add("Panneaux Discord : " + error.getMessage()); }
-            if (team) {
+            if (standard) {
                 try { setup.publishConfiguration(guild, config, channels, published); }
                 catch (Exception error) { issues.add("Configuration du bot : " + error.getMessage()); }
                 try {
@@ -435,7 +435,7 @@ final class Templates {
                             bot.rest("PATCH", root, Discord.obj("system_channel_flags", flags | SUPPRESS_JOIN_NOTIFICATIONS));
                     }
                 } catch (Exception error) { issues.add("Accueil : " + error.getMessage()); }
-                setup.configureStats(guild, roles, channels, issues);
+                if (team) setup.configureStats(guild, roles, channels, issues);
             }
             if (standard) issues.addAll(setup.configureOperations(guild, config, channels));
             if (!issues.isEmpty()) return Discord.obj("created", created, "modified", modified, "published", published,
@@ -502,8 +502,8 @@ final class Templates {
             Long.compareUnsigned(Long.parseUnsignedLong(owner.getString("id")), Long.parseUnsignedLong(staff.getString("id"))) < 0;
     }
 
-    private boolean placeOwner(String root, Map<String, String> roles) throws Exception {
-        String path = root + "/roles", ownerId = roles.get("Owner"), staffId = roles.get("Staff MXB");
+    private boolean placeOwner(String root, Map<String, String> roles, String staffRole) throws Exception {
+        String path = root + "/roles", ownerId = roles.get("Owner"), staffId = roles.get(staffRole);
         var list = (JSONArray)bot.rest("GET", path, null);
         var owner = byId(list, ownerId);
         var staff = byId(list, staffId);
@@ -514,7 +514,7 @@ final class Templates {
         if (ownerPosition < staffPosition) positions.put(Discord.obj("id", staffId, "position", ownerPosition));
         var ordered = (JSONArray)bot.rest("PATCH", path, positions);
         if (!above(byId(ordered, ownerId), byId(ordered, staffId)))
-            throw new IllegalArgumentException("Discord n’a pas placé Owner au-dessus de Staff MXB. Vérifie la hiérarchie des rôles du bot.");
+            throw new IllegalArgumentException("Discord n’a pas placé Owner au-dessus du staff. Vérifie la hiérarchie des rôles du bot.");
         return true;
     }
 

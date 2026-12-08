@@ -161,6 +161,14 @@ function registerServerLogs(client, {read, save, directory}) {
       emit(guild.id, "moderation", flags.join(" · "), `${user(entry.targetId)}${actor}`);
     } else if (entry.action === 24 && entry.changes?.some(change => change.key === "communication_disabled_until")) {
       emit(guild.id, "moderation", "Exclusion temporaire modifiée", `${user(entry.targetId)}${actor}`);
+    } else if (entry.action === 26 || entry.action === 27) {
+      const source = entry.extra?.channel?.id || entry.extra?.channelId || "";
+      const count = Number(entry.extra?.count);
+      const subject = entry.targetId ? user(entry.targetId)
+        : Number.isSafeInteger(count) && count > 0 ? `${count} membre${count > 1 ? "s" : ""}`
+          : "Identité non fournie par Discord";
+      const destination = entry.action === 26 && source ? ` · Vers ${channel(source)}` : "";
+      emit(guild.id, "moderation", name, `${subject}${destination}${actor}`, source);
     } else if (name) {
       const source = entry.extra?.channel?.id || entry.extra?.channelId || "";
       const isPin = entry.action === 74 || entry.action === 75;

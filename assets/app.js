@@ -168,7 +168,7 @@ function preview() {
   byId('template-publish-label').textContent = model?.setup?.entryRole
     ? 'Publier les panneaux de tickets et de modération'
     : 'Publier les panneaux, les rôles à choisir et le règlement';
-  byId('template-publish').closest('label').hidden = ['team', 'team-en'].includes(modelKey);
+  byId('template-publish').closest('label').hidden = builtInModels.has(modelKey);
   byId('template-required-rules').hidden = !model?.setup?.entryRole;
   invalidatePreview();
   void loadModerationTargets();

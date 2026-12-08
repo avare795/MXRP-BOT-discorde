@@ -28,19 +28,20 @@ final class TemplateSetup {
     }
     static JSONObject preset(boolean shop) throws JSONException {
         String staff = shop ? "Staff boutique" : "Staff MXB";
-        String service = "🎫 ASSISTANCE", moderation = "🛡 MODÉRATION", intro = "📌 BIENVENUE";
+        String service = shop ? "🎫 TICKETS" : "🎫 ASSISTANCE", moderation = "🛡 MODÉRATION", intro = "📌 BIENVENUE";
         String open = "🟠 TICKETS OUVERTS", archives = "📁 ARCHIVES TICKETS";
-        String journal = "🛡・journal-moderation", tickets = "🎫・ouvrir-un-ticket", pick = "🎭・choisir-ses-roles", rules = "📜・reglement";
-        var roles = shop ? a(staff, "Support", "Créateur", "Client", "Visiteur") : a("Owner", staff, "Pilote", "Recrue", "Vérifié");
-        var colors = Discord.obj(staff, 0xD97757, shop ? "Support" : "Owner", 0xD4A64E,
-            shop ? "Créateur" : "Pilote", 0x4DB7A5, shop ? "Client" : "Recrue", 0x6C99E3, shop ? "Visiteur" : "Vérifié", 0xA69DCA);
-        var welcome = shop ? a(rules, "📣・annonces", pick, "❔・questions") : a(rules, TEAM_NEW, "📣・annonces", "🏁・recrutement", RESULTS);
+        String journal = "🛡・journal-moderation", tickets = "🎫・ouvrir-un-ticket", rules = "📜・reglement";
+        var roles = shop ? a("Owner", staff, "Créateur", "Client", "Sponso") : a("Owner", staff, "Pilote", "Recrue", "Vérifié");
+        var colors = Discord.obj(staff, 0xD97757, "Owner", 0xD4A64E,
+            shop ? "Créateur" : "Pilote", 0x4DB7A5, shop ? "Client" : "Recrue", 0x6C99E3, shop ? "Sponso" : "Vérifié", 0xA69DCA);
+        var welcome = shop ? a(rules, TEAM_NEW, "📣・annonces") : a(rules, TEAM_NEW, "📣・annonces", "🏁・recrutement", RESULTS);
         var categories = a();
         if (!shop) categories.put(category(TEAM_STATS, "", "", a(), a(TEAM_MEMBERS, TEAM_RIDERS)));
         categories.put(category(intro, "Accueil", "", welcome, a()));
         if (shop) {
-            categories.put(category("🛒 CATALOGUE", "Catalogue", "", a("🏍・motos", "🎨・skins", "🗺・circuits", "✨・nouveautes"), a()));
-            categories.put(category("💬 COMMUNAUTÉ", "Communauté", "", a("💬・discussion", SPAM), a()));
+            categories.put(category("🛒 CATALOGUE", "Catalogue", "", a("💶・prix", "💳・moyens-de-paiement", "✨・nouveautes"), a()));
+            categories.put(category("💬 COMMUNAUTÉ", "Communauté", "", a("💬・discussion", "📸・media", SPAM), a()));
+            categories.put(category("🎨 ESPACE CRÉATEURS", "", "Créateur", a("🛠・projets", "📁・ressources"), a()));
         }
         else {
             categories.put(category("🏍 PADDOCK", "Paddock", "", a("💬・discussion", "📸・clips-et-screens", "📢・spam-pubs", "🧩・mods"), a("🔊 Paddock")));
@@ -49,8 +50,8 @@ final class TemplateSetup {
             categories.put(category(EQUIPMENT_CATEGORY, "Équipement", "", a("🏍・motos", "👕・tenues"), a()));
         }
         categories.put(category(VOICE_CATEGORY, "", "", a(), a(VOICE_LOBBY)));
-        categories.put(category(service, "Assistance", "", shop ? a(tickets, "📦・suivi-public") : a(tickets), a()));
-        categories.put(category(moderation, shop ? "Staff boutique" : "Staff", staff, shop ? a(journal, "🛠・commandes-staff", "📋・suivi-commandes") : a(journal, "🛠・commandes-staff", CONFIG_PANEL, "📋・notes-staff"), a()));
+        categories.put(category(service, shop ? "🎫 ASSISTANCE" : "Assistance", "", a(tickets), a()));
+        categories.put(category(moderation, shop ? "Staff boutique" : "Staff", staff, a(journal, "🛠・commandes-staff", CONFIG_PANEL, "📋・notes-staff"), a()));
         categories.put(category(LOG_CATEGORY, "", staff, a(LOG_MEMBERS, LOG_ACTIVITY, LOG_VOICE, LOG_SERVER), a()));
         categories.put(category(open, "Tickets privés", staff, a(), a()));
         categories.put(category(archives, "", staff, a(), a()));
@@ -60,14 +61,14 @@ final class TemplateSetup {
                 : "# 🎫 Assistance de la team\nChoisis le motif adapté dans le menu. Le bot ouvre un salon privé avec le staff.\n\n**Pour nous aider à te répondre :** indique ton pseudo MX Bikes, explique ta demande et joins une capture si elle est utile. Pour une candidature, précise aussi tes disponibilités.",
             "motives", shop ? a("Question avant achat", "Suivi de commande", "Téléchargement", "Signalement")
                 : a("Recrutement", "Aide sur MX Bikes", "Signalement"),
-            "rolePanel", shop ? pick : "", "selfRoles", shop ? a("Client", "Visiteur") : a(),
+            "rolePanel", "", "selfRoles", a(),
             "rulesChannel", rules, "rulesMessage", shop
-                ? "**Bienvenue à la boutique MX Bikes**\n• Respecte les membres et les créateurs.\n• Consulte le catalogue et les annonces avant de commander.\n• Utilise un ticket pour les questions de commande."
+                ? "# 📜 Règlement de la boutique MX Bikes\nLis les règles, puis clique sur **J’accepte le règlement** pour accéder au catalogue et à la communauté.\n\n• Respecte les membres et les créateurs.\n• Consulte les prix et les moyens de paiement avant de commander.\n• Utilise un ticket pour tes questions de commande."
                 : "# 🏁 Règlement de la team\nLis ces règles, puis clique sur **J’accepte le règlement** pour accéder aux salons membres.\n\n"
                 + "**Sur Discord** — Respecte les autres. Pas d’insultes, de harcèlement ni de spam. Les pubs autorisées restent dans le salon prévu.\n"
                 + "**En piste** — Roule proprement, respecte les drapeaux et évite les contacts volontaires. Préviens le staff si tu dois annuler une inscription.\n"
                 + "**En cas de problème** — Ouvre un ticket et explique les faits au staff.");
-        if (!shop) setup.put("entryRole", "Vérifié");
+        setup.put("entryRole", shop ? "Client" : "Vérifié");
         setup.put("staffCommands", "🛠・commandes-staff")
             .put("staffMessage", "# 🛡 Panneau de modération\nChoisis une action ci-dessous et complète le formulaire. "
                 + "Les formulaires et leurs réponses sont visibles uniquement par toi.\n\n"
@@ -87,7 +88,7 @@ final class TemplateSetup {
         settings.put("motives", shop ? a("Before buying", "Order status", "Download", "Report")
             : a("Recruitment", "MX Bikes help", "Report"));
         settings.put("rulesMessage", shop
-            ? "# Welcome to the MX Bikes shop\nRespect members and creators. Check the catalogue and announcements before ordering. Open a ticket for help with an order."
+            ? "# MX Bikes shop rules\nSelect **I accept the rules** to access the catalogue and community. Respect members and creators. Check prices and payment methods before ordering. Open a ticket for help with an order."
             : "# Team rules\nRead the rules and select **I accept the rules** to access the member channels.\n\n"
               + "**Discord** — Respect everyone. Harassment, insults and spam are forbidden. Use the designated channel for advertising.\n"
               + "**On the track** — Ride fairly, respect flags and avoid deliberate contact. Tell the staff if you cancel a registration.\n"
@@ -189,7 +190,7 @@ final class TemplateSetup {
         configureModule(guild, "logs", "Journaux", Discord.obj("enabled", true, "defaultChannel", journal,
             "destinations", destinations, "ignored", a()), issues);
         configureModule(guild, "temp-voice", "Vocaux temporaires", Discord.obj("enabled", true,
-            "lobby", channels.get(VOICE_CATEGORY + "/" + VOICE_LOBBY), "chatReadOnly", config.optString("entryRole").equals("Vérifié")), issues);
+            "lobby", channels.get(VOICE_CATEGORY + "/" + VOICE_LOBBY), "chatReadOnly", !config.optString("entryRole").isEmpty()), issues);
         String spam = destination(channels, Discord.obj("channel", SPAM), "channel");
         var rules = Discord.obj(
             "links", Discord.obj("enabled", true, "channels", a(spam)),
@@ -233,8 +234,12 @@ final class TemplateSetup {
     void configureWelcome(String guild, JSONObject config, Map<String, String> channels) throws Exception {
         String channel = destination(channels, Discord.obj("channel", TEAM_NEW), "channel");
         String rules = destination(channels, config, "rulesChannel");
-        String message = "👋 Bienvenue {membre} dans **{serveur}** !\n"
-            + "Pour rejoindre le paddock, lis et accepte le règlement dans <#" + rules + ">. À bientôt en piste ! 🏁";
+        String message = english(config)
+            ? "👋 Welcome {membre} to **{serveur}**! Read and accept the rules in <#" + rules + "> to unlock the member channels."
+            : "👋 Bienvenue {membre} dans **{serveur}** !\n"
+              + (config.optString("entryRole").equals("Client")
+                ? "Pour accéder au catalogue et à la communauté, lis et accepte le règlement dans <#" + rules + ">."
+                : "Pour rejoindre le paddock, lis et accepte le règlement dans <#" + rules + ">. À bientôt en piste ! 🏁");
         moto.configuration(guild + "/members", Discord.obj("action", "template-welcome",
             "welcome", Discord.obj("enabled", true, "channel", channel, "message", message)), true);
     }
@@ -284,7 +289,7 @@ final class TemplateSetup {
             String commands = channels.get(cfg.getString("moderationCategory") + "/" + cfg.getString("staffCommands"));
             bot.installCommands(guild);
             var buttons = ModerationPanel.buttons("https://discord.com/channels/" + guild + "/" + mod, panel.getString("url"));
-            if (Templates.teamPreset(key)) {
+            if (Templates.builtIn(key)) {
                 publishMessage(guild, key + "-staff", commands, "Commandes du staff",
                     (english(cfg) ? "# Staff commands\n" : "# Commandes du staff\n") + "`/mxrp-avertir` · `/mxrp-timeout` · `/mxrp-expulser` · `/mxrp-bannir`\n"
                     + "`/clear salon` · `/mod mute-vocal` · `/mod demute-vocal`", a(), report);
