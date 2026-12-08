@@ -108,16 +108,33 @@ async function connect() {
   return result.guilds.length ? '' : 'Invite le bot sur le serveur Discord de ton choix, puis actualise.';
 }
 
-async function loadTemplates(preferred) {
-  models = await api('templates');
-  options('templates', Object.entries(models).map(([id, model]) => [id, model.name]), '', preferred);
+const builtInModels = new Set(["team", "boutique", "team-en", "boutique-en"]);
+const templateLanguage = byId("template-language");
+templateLanguage.value = localStorage.getItem("mxrp:template-language") === "en" ? "en" : "fr";
+
+function visibleModels() {
+  return Object.entries(models).filter(([id, model]) => !builtInModels.has(id)
+    || (model.language || "fr") === templateLanguage.value);
+}
+function showTemplateLibrary(preferred) {
+  options('templates', visibleModels().map(([id, model]) => [id, model.name]), '', preferred);
   renderTemplateCards();
   preview();
 }
+async function loadTemplates(preferred) {
+  models = await api('templates');
+  showTemplateLibrary(preferred);
+}
+templateLanguage.addEventListener("change", () => {
+  localStorage.setItem("mxrp:template-language", templateLanguage.value);
+  const old = byId("templates").value.replace(/-en$/, "");
+  showTemplateLibrary(templateLanguage.value === "en" && builtInModels.has(old) ? old + "-en" : old);
+  controls();
+});
 function renderTemplateCards() {
   const panel = byId('template-cards');
   panel.replaceChildren();
-  for (const [key, model] of Object.entries(models)) {
+  for (const [key, model] of visibleModels()) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'template-card';
@@ -146,12 +163,12 @@ function preview() {
   const model = models[modelKey];
   for (const button of byId('template-cards').querySelectorAll('button'))
     button.setAttribute('aria-pressed', String(button.dataset.template === modelKey));
-  byId('delete-template').hidden = !model || ['team', 'boutique'].includes(modelKey);
+  byId('delete-template').hidden = !model || builtInModels.has(modelKey);
   byId('template-options').hidden = !model?.setup;
   byId('template-publish-label').textContent = model?.setup?.entryRole
     ? 'Publier les panneaux de tickets et de modération'
     : 'Publier les panneaux, les rôles à choisir et le règlement';
-  byId('template-publish').closest('label').hidden = modelKey === 'team';
+  byId('template-publish').closest('label').hidden = ['team', 'team-en'].includes(modelKey);
   byId('template-required-rules').hidden = !model?.setup?.entryRole;
   invalidatePreview();
   void loadModerationTargets();
@@ -465,7 +482,7 @@ byId('duplicate').onclick = () => {
   const modelKey = byId('templates').value;
   const model = models[modelKey];
   if (!model) return;
-  byId('template-key').value = ['team', 'boutique'].includes(modelKey) ? modelKey + '-perso' : modelKey;
+  byId('template-key').value = builtInModels.has(modelKey) ? modelKey + '-perso' : modelKey;
   byId('template-name').value = model.name;
   byId('template-roles').value = model.roles.join('\n');
   byId('categories').replaceChildren();

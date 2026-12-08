@@ -75,6 +75,29 @@ final class TemplateSetup {
         return Discord.obj("name", shop ? "Boutique MX Bikes" : "Team MX Bikes", "roles", roles,
             "roleColors", colors, "categories", categories, "setup", setup);
     }
+    static JSONObject englishPreset(boolean shop) throws JSONException {
+        var model = preset(shop);
+        model.put("name", shop ? "MX Bikes Shop" : "MX Bikes Team");
+        model.put("language", "en");
+        var settings = model.getJSONObject("setup");
+        settings.put("language", "en");
+        settings.put("ticketMessage", shop
+            ? "# MX Bikes shop support\nChoose a reason to open a private conversation with the staff."
+            : "# Team support\nChoose a reason to open a private ticket. Include your MX Bikes username, a description and a screenshot if useful.");
+        settings.put("motives", shop ? a("Before buying", "Order status", "Download", "Report")
+            : a("Recruitment", "MX Bikes help", "Report"));
+        settings.put("rulesMessage", shop
+            ? "# Welcome to the MX Bikes shop\nRespect members and creators. Check the catalogue and announcements before ordering. Open a ticket for help with an order."
+            : "# Team rules\nRead the rules and select **I accept the rules** to access the member channels.\n\n"
+              + "**Discord** — Respect everyone. Harassment, insults and spam are forbidden. Use the designated channel for advertising.\n"
+              + "**On the track** — Ride fairly, respect flags and avoid deliberate contact. Tell the staff if you cancel a registration.\n"
+              + "**Need help?** — Open a ticket and explain what happened.");
+        settings.put("staffMessage", "# Moderation panel\nChoose an action and complete the form. Only you can see your form and replies.");
+        return model;
+    }
+
+    private static boolean english(JSONObject settings) { return settings.optString("language").equals("en"); }
+
     private static boolean privateFor(JSONObject category, String staff) {
         return category != null && staff.equals(category.optString("privateRole"));
     }
@@ -228,7 +251,7 @@ final class TemplateSetup {
         String channel = destination(channels, cfg, "rulesChannel");
         String oldRules = bot.prefs.getString("model-rules:" + guild + ":" + key + ":" + channel, "");
         String acceptanceKey = Templates.digest("rules-acceptance:" + key).substring(0, 30).toLowerCase(java.util.Locale.ROOT).replace('_', '-');
-        var choices = a(Discord.obj("role", roles.get(cfg.getString("entryRole")), "label", "J’accepte le règlement", "emoji", "✅"));
+        var choices = a(Discord.obj("role", roles.get(cfg.getString("entryRole")), "label", english(cfg) ? "I accept the rules" : "J’accepte le règlement", "emoji", "✅"));
         var result = (JSONArray)moto.configuration(guild + "/self-roles", Discord.obj("channel", channel,
             "templateKey", acceptanceKey, "acceptance", true, "replaceMessage", oldRules,
             "text", cfg.getString("rulesMessage"), "choices", choices), true);
@@ -261,9 +284,9 @@ final class TemplateSetup {
             String commands = channels.get(cfg.getString("moderationCategory") + "/" + cfg.getString("staffCommands"));
             bot.installCommands(guild);
             var buttons = ModerationPanel.buttons("https://discord.com/channels/" + guild + "/" + mod, panel.getString("url"));
-            if (key.equals("team")) {
+            if (Templates.teamPreset(key)) {
                 publishMessage(guild, key + "-staff", commands, "Commandes du staff",
-                    "# Commandes du staff\n`/mxrp-avertir` · `/mxrp-timeout` · `/mxrp-expulser` · `/mxrp-bannir`\n"
+                    (english(cfg) ? "# Staff commands\n" : "# Commandes du staff\n") + "`/mxrp-avertir` · `/mxrp-timeout` · `/mxrp-expulser` · `/mxrp-bannir`\n"
                     + "`/clear salon` · `/mod mute-vocal` · `/mod demute-vocal`", a(), report);
             } else {
                 publishMessage(guild, key + "-staff", commands, "Panneau de modération", cfg.getString("staffMessage"), buttons, report);
@@ -276,7 +299,7 @@ final class TemplateSetup {
             choices.put(Discord.obj("role", roles.get(role), "label", role));
         String target = destination(channels, cfg, "rolePanel");
         var panels = (JSONArray)moto.configuration(guild + "/self-roles", Discord.obj("templateKey", key,
-            "channel", target, "text", "**Choisis tes rôles**\nClique sur un bouton pour obtenir le rôle associé.",
+            "channel", target, "text", english(cfg) ? "**Choose your roles**\nSelect a button to receive the role." : "**Choisis tes rôles**\nClique sur un bouton pour obtenir le rôle associé.",
             "choices", choices), true);
         for (int i = 0; i < panels.length(); i++) {
             var entry = panels.getJSONObject(i);

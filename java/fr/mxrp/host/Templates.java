@@ -23,10 +23,14 @@ final class Templates {
         var items = new JSONObject(bot.prefs.getString("templates", "{}"));
         items.put("team", TemplateSetup.preset(false));
         items.put("boutique", TemplateSetup.preset(true));
+        items.put("team-en", TemplateSetup.englishPreset(false));
+        items.put("boutique-en", TemplateSetup.englishPreset(true));
         return items;
     }
+    static boolean teamPreset(String key) { return key.equals("team") || key.equals("team-en"); }
+    static boolean builtIn(String key) { return teamPreset(key) || key.equals("boutique") || key.equals("boutique-en"); }
     synchronized void save(String key, JSONObject template) throws Exception {
-        if (!key.matches("[a-z0-9-]{1,40}") || key.equals("team") || key.equals("boutique"))
+        if (!key.matches("[a-z0-9-]{1,40}") || builtIn(key))
             throw new IllegalArgumentException("Choisis un identifiant réutilisable en minuscules, avec des chiffres ou des tirets.");
         validate(template);
         var saved = new JSONObject(bot.prefs.getString("templates", "{}"));
@@ -165,7 +169,7 @@ final class Templates {
         String rulesName = config == null ? "" : config.optString("rulesChannel");
         String staffName = config == null ? "" : config.optString("staff");
         boolean mandatory = !entryRole.isEmpty();
-        boolean team = key.equals("team"), standard = team || key.equals("boutique");
+        boolean team = teamPreset(key), standard = builtIn(key);
         String root = "/guilds/" + guild;
         var meta = (JSONObject)bot.rest("GET", root, null);
         var roleList = (JSONArray)bot.rest("GET", root + "/roles", null);
@@ -273,7 +277,7 @@ final class Templates {
                 }
             }
         }
-        if (mandatory && key.equals("team")) archiveLegacy(steps, channelList, used, guild, roles, staffName, botId);
+        if (mandatory && team) archiveLegacy(steps, channelList, used, guild, roles, staffName, botId);
         var rows = Discord.array();
         var fingerprint = Discord.array(guild, template, key, moderationId, publish);
         for (Step step : steps) {

@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/moto/logo.png">
   <link rel="stylesheet" href="/moto/style.css">
   <script src="/moto/app.js" defer></script>
+  <script src="/moto/language.js" defer></script>
   <script src="/moto/editor.js" defer></script>
   <script src="/moto/configuration.js" defer></script>
   <script src="/host.js" defer></script>
@@ -22,8 +23,6 @@
         <label id="bot-profile-picker" class="profile-picker" hidden>Bot actif
           <select id="bot-profiles"></select>
         </label>
-        <button type="button" class="quiet" id="manage-bots">Gérer les bots</button>
-        <button type="button" id="host-settings-tab" class="settings-trigger quiet" aria-controls="host-settings-view" aria-pressed="false"><span aria-hidden="true">⚙</span> Réglages</button>
         <button id="logout" class="quiet" hidden>Déconnexion</button>
       </div>
     </header>
@@ -72,7 +71,7 @@
           <section class="nav-group" aria-labelledby="discord-tools-label">
             <h2 id="discord-tools-label">Outils Discord</h2>
             <button type="button" class="quiet" id="models-tab" aria-pressed="false">Modèles MX Bikes</button>
-            <button class="quiet" id="connections-tab" aria-pressed="false">Connexions MXRP</button>
+            <button type="button" class="quiet" id="host-settings-tab" aria-controls="host-settings-view" aria-pressed="false">Connexions et paramètres</button>
             <button class="quiet" id="commands-tab" aria-pressed="false">Commandes Discord</button>
           </section>
         </nav>
@@ -94,6 +93,7 @@
           <section class="panel template-library" aria-labelledby="template-library-title">
             <h3 id="template-library-title">Bibliothèque</h3>
             <select id="templates" aria-label="Modèle" hidden></select>
+            <label for="template-language">Langue des modèles</label><select id="template-language"><option value="fr">Français</option><option value="en">English</option></select>
             <div id="template-cards" class="template-cards" role="group" aria-label="Modèles disponibles"></div>
             <div class="actions template-library-actions">
               <button type="button" class="quiet" id="duplicate">Personnaliser ce modèle</button>
@@ -213,13 +213,24 @@
       </section>
       <section id="host-settings-view" class="view" hidden>
         <header class="settings-heading">
-          <h2>Réglages</h2>
+          <h2>Connexions et paramètres</h2>
           <div class="settings-tabs" aria-label="Pages des réglages">
-            <button type="button" class="quiet" id="settings-bots-tab" aria-controls="settings-bots" aria-pressed="true">Bots Discord</button>
+            <button type="button" class="quiet" id="settings-bots-tab" aria-controls="settings-bots" aria-pressed="true">Paramètres</button>
+            <button type="button" class="quiet" id="connections-tab" aria-controls="connections-view" aria-pressed="false">Connexions</button>
             <button type="button" class="quiet" id="settings-guide-tab" aria-controls="setup-guide" aria-pressed="false">Guide de démarrage</button>
             <button type="button" id="services-tab" class="quiet" aria-controls="dashboard">Services</button>
           </div>
         </header>
+    <section id="connections-view" hidden>
+      <div class="toolbar section-header">
+        <div><h2>Connexions MXRP</h2><p id="connections-status" class="context" role="status"></p></div>
+        <button type="button" id="connections-refresh" class="quiet">Actualiser</button>
+      </div>
+      <div class="panel connections-journal">
+        <ol id="connections-list"></ol>
+      </div>
+    </section>
+        <div class="panel interface-language" id="interface-language-panel"><label for="interface-language">Langue de l’interface</label><select id="interface-language"><option value="fr">Français</option><option value="en">English</option></select></div>
         <div id="settings-bots" class="bot-workspace">
           <section class="bot-directory" aria-labelledby="bot-directory-title">
             <header><h3 id="bot-directory-title">Bots enregistrés</h3><span id="bot-count" class="context"></span></header>
@@ -258,7 +269,7 @@
               <p><a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Ouvrir le portail développeur Discord ↗</a></p>
             </li>
             <li><strong>Récupérer le jeton</strong>
-              <p>Dans <b>Bot → Token</b>, copie le jeton si Discord l’affiche. Pour créer un jeton ou en récupérer un nouveau quand il est perdu, clique sur <b>Réinitialiser le jeton</b>. Cela invalide l’ancien. Dans <b>Réglages → Bots Discord</b>, choisis le bot à mettre à jour ou clique sur <b>Ajouter un bot</b>, puis colle son jeton.</p>
+              <p>Dans <b>Bot → Token</b>, copie le jeton si Discord l’affiche. Pour créer un jeton ou en récupérer un nouveau quand il est perdu, clique sur <b>Réinitialiser le jeton</b>. Cela invalide l’ancien. Dans <b>Connexions et paramètres → Paramètres</b>, choisis le bot à mettre à jour ou clique sur <b>Ajouter un bot</b>, puis colle son jeton.</p>
             </li>
             <li><strong>Autoriser les fonctions du bot</strong>
               <p>Dans <b>Bot → Privileged Gateway Intents</b>, active <b>Server Members Intent</b> pour l’accueil et les départs. Active <b>Message Content Intent</b> pour les filtres MXRP sur le texte et les pièces jointes. Enregistre sur Discord. Si le bot tournait déjà, ouvre <b>Services</b> dans les réglages et clique sur <b>Relancer</b>.</p>
@@ -273,7 +284,7 @@
           <p class="context">Si le serveur est absent de la liste, termine l’invitation puis clique sur <b>Actualiser</b>. Si les modules attendent leur connexion, regarde le journal dans <b>Services du bot</b>.</p>
           <p><a href="https://docs.discord.com/developers/quick-start/getting-started" target="_blank" rel="noopener noreferrer">Documentation officielle de Discord ↗</a></p>
         </section>
-        <p class="context settings-version">Version 0.14.1</p>
+        <p class="context settings-version">Version 0.14.2</p>
       </section>
     <section id="dashboard" hidden>
       <div class="toolbar section-header">
@@ -386,11 +397,6 @@
           <p class="context">MXRP mentionne le nouveau membre dans les salons choisis, puis supprime le message après 2 secondes. Choisis jusqu’à 5 salons ou laisse la liste vide pour désactiver l’option.</p>
           <div id="arrival-ping-picker"></div>
         </section>
-        <section id="captcha-settings" class="panel members-wide" tabindex="-1">
-          <h3>Captcha du règlement</h3>
-          <label class="event-toggle"><input type="checkbox" name="captcha"> Demander un code avant d’attribuer le rôle Vérifié</label>
-          <p class="context">Le code s’affiche dans Discord et expire après deux minutes. Ce réglage s’applique au panneau d’acceptation du règlement.</p>
-        </section>
         <div class="actions members-wide"><button class="primary">Enregistrer</button></div>
       </form>
     </section>
@@ -489,6 +495,12 @@
     <section id="honeypot-view" hidden>
       <h2>Anti-spam</h2>
       <p id="honeypot-empty" class="module-status" role="status">Choisissez un serveur Discord.</p>
+        <form id="captcha-settings" class="panel" tabindex="-1" hidden>
+          <h3>Captcha du règlement</h3>
+          <label class="event-toggle"><input type="checkbox" name="captcha"> Demander un code avant d’attribuer le rôle Vérifié</label>
+          <p class="context">Le code s’affiche dans Discord et expire après deux minutes. Ce réglage s’applique au panneau d’acceptation du règlement.</p>
+          <button type="submit" class="primary">Enregistrer le CAPTCHA</button>
+        </form>
       <form id="automod-form" class="panel roles-editor" hidden>
         <div class="roles-actions">
           <h3>Automodération des messages</h3>
@@ -768,15 +780,6 @@
         <ul id="announcement-results" class="destination-list"></ul>
       </section>
     </section>
-    <section id="connections-view" hidden>
-      <div class="toolbar section-header">
-        <div><h2>Connexions MXRP</h2><p id="connections-status" class="context" role="status"></p></div>
-        <button type="button" id="connections-refresh" class="quiet">Actualiser</button>
-      </div>
-      <div class="panel connections-journal">
-        <ol id="connections-list"></ol>
-      </div>
-    </section>
     <section id="commands-view" hidden>
       <header class="template-heading"><h2>Commandes Discord</h2>
         <button type="button" id="publish-native-commands" class="primary requires-server" disabled>Publier les commandes MXRP</button>
@@ -803,6 +806,16 @@
     </section>
       </div>
     </div>
+    <dialog id="first-run-guide" class="panel" aria-labelledby="first-run-title">
+      <h2 id="first-run-title">Installer ton premier bot</h2>
+      <ol>
+        <li>Crée une application dans le <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">portail développeur Discord</a>.</li>
+        <li>Dans Bot, active Server Members Intent pour les arrivées et Message Content Intent pour les filtres de messages.</li>
+        <li>Dans Connexions et paramètres → Paramètres, enregistre le jeton du bot. Utilise ensuite Inviter sur Discord pour choisir ton serveur.</li>
+        <li>Dans Modèles MX Bikes, choisis Team ou Boutique et vérifie l’aperçu avant d’appliquer.</li>
+      </ol>
+      <div class="actions"><button type="button" value="guide" class="primary">Ouvrir le guide complet</button><button type="button" value="close" class="quiet">Fermer</button></div>
+    </dialog>
   </main>
 </body>
 </html>

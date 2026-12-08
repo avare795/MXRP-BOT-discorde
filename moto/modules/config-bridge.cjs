@@ -186,6 +186,12 @@ function startConfigBridge(client, panelDirectory, actions) {
         return send(200, result);
       }
       if (section === "members") {
+        if (body.action === "captcha") {
+          if (typeof body.captcha !== "boolean") throw error("État du captcha invalide.");
+          const result = actions.members(id, {captcha: body.captcha});
+          logChange("Captcha du règlement configuré");
+          return send(200, result);
+        }
         const normalized = {};
         const welcomeOnly = body.action === "template-welcome";
         if (welcomeOnly && !actions.memberStatus(id).available)

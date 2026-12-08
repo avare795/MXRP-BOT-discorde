@@ -23,10 +23,14 @@ botProfiles.onchange = () => switchBot(botProfiles.value);
 
 function showBotSettings(mode) {
   const guide = mode === "guide";
+  const connections = mode === "connections";
   const adding = mode === "add";
-  byId("settings-bots").hidden = guide;
+  byId("settings-bots").hidden = guide || connections;
+  byId("interface-language-panel").hidden = guide || connections;
+  byId("connections-view").hidden = !connections;
+  byId("connections-tab").setAttribute("aria-pressed", String(connections));
   byId("setup-guide").hidden = !guide;
-  byId("settings-bots-tab").setAttribute("aria-pressed", String(!guide));
+  byId("settings-bots-tab").setAttribute("aria-pressed", String(!guide && !connections));
   byId("settings-guide-tab").setAttribute("aria-pressed", String(guide));
   byId("active-bot-settings").hidden = adding;
   byId("add-bot-settings").hidden = !adding;
@@ -65,7 +69,6 @@ async function loadBotProfiles() {
   }));
   return true;
 }
-byId("manage-bots").onclick = () => byId("host-settings-tab").click();
 byId("settings-bots-tab").onclick = () => showBotSettings("bots");
 byId("settings-guide-tab").onclick = () => showBotSettings("guide");
 byId("open-add-bot").onclick = () => {
@@ -335,6 +338,9 @@ async function load() {
     void refreshBotOverview();
     await loadServerList();
     document.dispatchEvent(new Event("host:authenticated"));
+    if (!localStorage.getItem("mxrp:setup-guide-seen") && !byId("first-run-guide").open) {
+      byId("first-run-guide").showModal();
+    }
   }
 }
 
@@ -411,7 +417,6 @@ function showSection(current) {
   byId("stats-view").hidden = current !== "stats";
   byId("temp-voice-view").hidden = current !== "temp-voice";
   byId("commands-view").hidden = current !== "commands";
-  byId("connections-view").hidden = current !== "connections";
   dashboard.hidden = current !== "services";
   byId("services-tab").setAttribute("aria-expanded", String(current === "services"));
   for (const [tab, view] of [["models", "models-view"], ["moderation", "moderation-view"], ["host-settings", "host-settings-view"]]) {
@@ -434,7 +439,6 @@ function showSection(current) {
   byId("stats-tab").setAttribute("aria-pressed", String(current === "stats"));
   byId("temp-voice-tab").setAttribute("aria-pressed", String(current === "temp-voice"));
   byId("commands-tab").setAttribute("aria-pressed", String(current === "commands"));
-  byId("connections-tab").setAttribute("aria-pressed", String(current === "connections"));
   const navigation = byId("navigation");
   const selected = navigation.querySelector('button[aria-pressed="true"]');
   byId("dashboard-menu-label").textContent = selected?.textContent || ({services: "Services du bot", "host-settings": "Réglages"})[current] || "Menu";
@@ -495,7 +499,7 @@ async function refreshConnections() {
   const list = byId("connections-list");
   try {
     const {events, pid} = await request("/moto/api/connexions");
-    if (section !== "connections") return;
+    if (section !== "host-settings" || byId("connections-view").hidden) return;
     const latest = events.findLast(item => item.pid === pid && ["connected", "disconnect", "reconnecting", "login_error", "start", "stop", "exit", "fatal"].includes(item.event));
     status.textContent = !pid ? "Processus MXRP non détecté." : latest?.event === "connected"
       ? "MXRP est connecté à Discord." : latest ? connectionLabels[latest.event] : "Processus MXRP actif. Connexion Discord à confirmer.";
@@ -511,20 +515,19 @@ async function refreshConnections() {
     }));
     if (!events.length) list.append(element("li", "Les événements apparaîtront ici après le démarrage du journal.", "context"));
   } catch (error) {
-    if (section === "connections") status.textContent = error.message;
+    if (section === "host-settings" && !byId("connections-view").hidden) status.textContent = error.message;
   } finally {
     refreshingConnections = false;
   }
 }
 byId("connections-tab").addEventListener("click", () => {
   notice();
-  section = "connections";
-  showSection(section);
+  showBotSettings("connections");
   void refreshConnections();
 });
 byId("connections-refresh").addEventListener("click", refreshConnections);
 setInterval(() => {
-  if (section === "connections" && !document.hidden && !byId("dashboard-shell").hidden) void refreshConnections();
+  if (section === "host-settings" && !byId("connections-view").hidden && !document.hidden && !byId("dashboard-shell").hidden) void refreshConnections();
 }, 15_000);
 
 function options(select, prompt, entries, label) {
@@ -990,3 +993,15 @@ byId("announcement-form").addEventListener("submit", event => {
 });
 perform(load);
 
+
+byId("first-run-guide").addEventListener("close", event => {
+  localStorage.setItem("mxrp:setup-guide-seen", "1");
+  if (event.currentTarget.returnValue === "guide") {
+    byId("host-settings-tab").click();
+    showBotSettings("guide");
+  }
+});
+
+for (const button of byId("first-run-guide").querySelectorAll("button")) {
+  button.onclick = () => byId("first-run-guide").close(button.value);
+}

@@ -24,7 +24,7 @@
   let settings = null;
   let settingsRequest = 0;
   let focusCaptcha = false;
-  byId("open-captcha").onclick = () => { focusCaptcha = true; byId("members-tab").click(); };
+  byId("open-captcha").onclick = () => { focusCaptcha = true; byId("honeypot-tab").click(); };
 
   function select(form, name) {
     return form.elements.namedItem(name);
@@ -245,7 +245,8 @@
       selfRoleFields(data.selfRoles);
       selfRoleFeedback("");
     }],
-    honeypot: ["honeypot-empty", [honeypotForm, automodForm], data => {
+    honeypot: ["honeypot-empty", [honeypotForm, automodForm, byId("captcha-settings")], data => {
+      byId("captcha-settings").elements.captcha.checked = data.members?.captcha === true;
       honeypotFields(data.honeypot);
       automodFields(data.automod);
     }],
@@ -432,7 +433,6 @@
   }
 
   function memberFields(data) {
-    select(members, "captcha").checked = data.captcha === true;
     byId("members-intent").hidden = data.available;
     const savedRoles = data.arrivalRoles || [];
     const roles = settings.roles.filter(role => !role.selfRoleRestriction || savedRoles.includes(role.id));
@@ -1103,7 +1103,7 @@
       view[2](settings, panel);
       for (const element of view[1]) element.hidden = false;
       showModuleState(view, "");
-      if (section === "members" && focusCaptcha) { focusCaptcha = false; byId("captcha-settings").focus(); }
+      if (section === "honeypot" && focusCaptcha) { focusCaptcha = false; byId("captcha-settings").focus(); }
     } catch (error) {
       if (sequence !== settingsRequest || guild !== server.value || view !== moduleViews[section]) return;
       showModuleState(view, error.message, true);
@@ -1158,6 +1158,21 @@
   for (const kind of ["welcome", "leave"]) {
     select(members, `${kind}-enabled`).addEventListener("change", () => memberRequirements(kind));
   }
+  byId("captcha-settings").addEventListener("submit", event => {
+    event.preventDefault();
+    const enabled = event.currentTarget.elements.captcha.checked;
+    perform(async () => {
+      const guild = server.value;
+      if (!guild || !settings?.members) return;
+      const saved = await request(`/moto/api/configuration/${guild}/members`, {
+        action: "captcha", captcha: enabled,
+      });
+      if (guild !== server.value || section !== "honeypot") return;
+      settings.members = saved;
+      byId("captcha-settings").elements.captcha.checked = saved.captcha === true;
+      notice("Réglage CAPTCHA enregistré.");
+    });
+  });
   members.addEventListener("submit", event => {
     event.preventDefault();
     perform(async () => {
@@ -1167,7 +1182,6 @@
         channel: select(members, `${kind}-channel`).value,
         message: select(members, `${kind}-message`).value,
       }]));
-      payload.captcha = select(members, "captcha").checked;
       payload.arrivalRoles = arrivalRolePicker.values();
       payload.arrivalPingChannels = arrivalPingPicker.values();
       const saved = await request(`/moto/api/configuration/${guild}/members`, payload);
