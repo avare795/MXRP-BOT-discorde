@@ -435,12 +435,13 @@ function showSection(current) {
   byId("temp-voice-tab").setAttribute("aria-pressed", String(current === "temp-voice"));
   byId("commands-tab").setAttribute("aria-pressed", String(current === "commands"));
   byId("connections-tab").setAttribute("aria-pressed", String(current === "connections"));
-  const selected = byId("navigation").querySelector('button[aria-pressed="true"]');
-  const group = selected?.closest(".nav-group");
-  if (group) {
-    group.dataset.last = selected.id;
-    activateNavigation(group.id);
-  }
+  const navigation = byId("navigation");
+  const selected = navigation.querySelector('button[aria-pressed="true"]');
+  byId("dashboard-menu-label").textContent = selected?.textContent || ({services: "Services du bot", "host-settings": "Réglages"})[current] || "Menu";
+  const toggle = byId("dashboard-menu-toggle");
+  const restoreFocus = navigation.contains(document.activeElement) && toggle.getAttribute("aria-expanded") === "true";
+  toggle.setAttribute("aria-expanded", "false");
+  if (restoreFocus) toggle.focus();
 }
 
 for (const tab of ["models", "moderation", "host-settings"]) {
@@ -462,21 +463,10 @@ function messageMode(editing) {
 byId("announcement-compose-tab").onclick = () => messageMode(false);
 byId("announcement-edit-tab").onclick = () => messageMode(true);
 
-function activateNavigation(id) {
-  for (const button of document.querySelectorAll(".console-sections button")) {
-    const group = byId(button.getAttribute("aria-controls"));
-    const active = group.id === id;
-    group.hidden = !active;
-    button.setAttribute("aria-pressed", String(active));
-  }
-}
-for (const button of document.querySelectorAll(".console-sections button")) {
-  button.onclick = () => {
-    const group = byId(button.getAttribute("aria-controls"));
-    activateNavigation(group.id);
-    (byId(group.dataset.last || "") || group.querySelector("button")).click();
-  };
-}
+byId("dashboard-menu-toggle").addEventListener("click", event => {
+  const toggle = event.currentTarget;
+  toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+});
 byId("commands-tab").addEventListener("click", () => {
   notice();
   section = "commands";

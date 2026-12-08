@@ -790,63 +790,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Workspace navigation and document layout */
 :root { --surface:#171717; --raised:#202020; --line:#363636; }
-main:has(.console-shell:not([hidden])) { max-width: 90rem; width: min(94%, 90rem); }
-.page-header { min-height: 4.25rem; margin-bottom: 0; border-bottom: 0; }
-.brand { align-items: center; }
-.brand img.brand-icon { width: clamp(2.8rem, 8vw, 4.25rem); background: transparent; object-fit: contain; }
-.brand .context { display: none; }
-.console-shell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.console-navigation { border: 1px solid #444; }
-.console-sections { display: flex; padding: 0; background: #e8e8e8; color: #141414; }
-.console-sections button {
-  flex: 0 1 11rem; min-height: 3rem; padding: .6rem 1rem; border: 0;
-  border-inline-end: 1px solid #b9b9b9; border-radius: 0; color: #333; font-weight: 650;
-}
-.console-sections button[aria-pressed=true] { color: #fff; background: #181818; }
-#navigation { display: block; min-width: 0; background: #181818; }
-#navigation .nav-group { display: flex; flex-wrap: wrap; align-items: stretch; gap: .15rem; padding: .32rem .55rem; margin: 0; border: 0; }
-#navigation button { display: inline-flex; width: auto; min-height: 2.45rem; padding: .45rem .7rem; border-bottom: 2px solid transparent; border-radius: 0; }
-#navigation button[aria-pressed=true] { background: transparent; border-color: transparent; border-bottom-color: #fff; color: #fff; }
-#navigation button[aria-pressed=true]::before { content: none; }
-.console-context:has(> [hidden]) { display: none; }
-.console-context .bot-overview {
-  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0;
-  padding: .5rem .1rem; background: transparent; min-height: 2.8rem;
-}
-.console-context .bot-overview > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .85rem; }
-.console-context .bot-overview h2, .console-context .bot-overview .context { font-size: .85rem; }
-.console-context .bot-overview :is(button,a) { min-height: 1.9rem; padding: .25rem .55rem; font-size: .8rem; }
-.console-shell .dashboard-content { margin: 1.35rem 0 0; }
-.console-shell .dashboard-content > section { animation: none; }
-.console-shell .dashboard-content > section > h2, .console-shell .template-heading > h2 {
-  font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.07; letter-spacing: -.035em; font-weight: 720;
-}
+.brand img.brand-icon { background: transparent; object-fit: contain; }
 #server-context-home .server-context {
   border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;
   padding: 0 0 .65rem; margin-bottom: 1.1rem;
 }
 #server-context-home select { max-width: 26rem; }
-.console-shell #announcement { max-width: none; }
-.console-shell #announcement > .panel { width: 100%; }
-.console-shell .template-workspace {
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, .42fr);
+.template-workspace {
   grid-template-areas: "library deploy" "structure deploy";
-  align-items: start; gap: .85rem 1.25rem;
+  align-items: start;
 }
 .template-library { grid-area: library; }
 .template-structure { grid-area: structure; }
-.template-deploy { grid-area: deploy; position: sticky; top: .7rem; }
-.console-shell .template-cards { display: flex; flex-wrap: wrap; }
-.console-shell .template-card { flex: 1 1 12rem; }
-.console-shell .template-categories { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.template-deploy { grid-area: deploy; }
 .local-switch { display: flex; gap: .3rem; border-bottom: 1px solid var(--line); }
 .local-switch button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
 .local-switch button[aria-pressed=true] { color: #fff; border-bottom-color: #fff; }
 @media (max-width: 780px) {
-  .console-shell .template-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "library" "deploy" "structure"; }
-  .template-deploy { position: static; }
-  .console-sections button { flex: 1 1 33%; padding-inline: .5rem; }
-  #navigation button { font-size: .84rem; }
+  .template-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "library" "deploy" "structure"; }
 }
 
 #self-roles-settings { grid-template-columns: minmax(0, 1fr); }
@@ -855,13 +816,9 @@ main:has(.console-shell:not([hidden])) { max-width: 90rem; width: min(94%, 90rem
 .roles-switch .primary { margin-inline-start: auto; margin-bottom: .35rem; }
 @media (max-width: 760px) { #self-roles-settings.editing-panel { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .console-shell .template-card { flex-basis: 8rem; }
-  .console-shell .template-card { min-height: 3rem; }
   #account-controls { gap: .35rem; }
   #account-controls :is(button,select) { min-height: 2.15rem; padding: .3rem .5rem; font-size: .79rem; }
   #account-controls .profile-picker { font-size: .79rem; gap: .35rem; }
-  .console-sections button { min-height: 2.45rem; line-height: 1.15; font-size: .86rem; }
-  .console-shell .dashboard-content { margin-top: .9rem; }
 }
 
 .settings-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.25rem; }
