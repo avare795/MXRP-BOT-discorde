@@ -57,8 +57,16 @@ final class Dashboard extends NanoHTTPD {
                 byte[] buffer = new byte[4096];
                 for (int size; (size = input.read(buffer)) != -1;) output.write(buffer, 0, size);
                 byte[] data = output.toByteArray();
+                if (path.endsWith("/")) {
+                    String version = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName;
+                    String safeVersion = version == null ? "—" : version.replaceAll("[^0-9A-Za-z.+_-]", "");
+                    data = new String(data, java.nio.charset.StandardCharsets.UTF_8)
+                        .replace("{{MXRP_VERSION}}", safeVersion).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                }
                 return headers(newFixedLengthResponse(Response.Status.OK, mime.equals("image/png") ? mime : mime + "; charset=utf-8", new ByteArrayInputStream(data), data.length));
-            } catch (IOException e) { return error(Response.Status.NOT_FOUND, "Page indisponible."); }
+            } catch (IOException | android.content.pm.PackageManager.NameNotFoundException e) {
+                return error(Response.Status.NOT_FOUND, "Page indisponible.");
+            }
         }
         boolean legacy = path.startsWith("/moto/api/");
         if (legacy) path = path.substring(5);
