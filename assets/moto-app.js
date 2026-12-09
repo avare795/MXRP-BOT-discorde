@@ -48,7 +48,7 @@ async function loadBotProfiles() {
   }
   botProfiles.replaceChildren(...profiles.map(profile => new Option(profile.name, profile.id)));
   botProfiles.value = chosenBot;
-  renderHomeBots(profiles);
+  renderHomeBots(profiles, current);
   renderContextIcon(byId("header-bot-icon"), current);
   byId("bot-profile-picker").hidden = false;
   byId("active-bot-name").textContent = current.name;
@@ -104,7 +104,8 @@ serverContext.addEventListener("change", () => {
   renderContextIcon(byId("header-guild-icon"), serverList.find(guild => guild.id === serverContext.value));
 });
 
-function renderHomeBots(profiles) {
+function renderHomeBots(profiles, current) {
+  byId("home-server-bot").replaceChildren(contextName(current, "span"));
   byId("home-bots-list").replaceChildren(...profiles.map(profile => {
     const active = profile.id === chosenBot;
     const item = element("li", "");
@@ -147,7 +148,7 @@ byId("brand-home").addEventListener("click", event => {
   event.preventDefault();
   goHome();
 });
-byId("home-models").onclick = () => byId("models-tab").click();
+byId("home-logout").onclick = () => byId("logout").click();
 byId("home-manage-bots").onclick = () => byId("host-settings-tab").click();
 byId("home-connections").onclick = () => {
   byId("host-settings-tab").click();
@@ -492,12 +493,7 @@ let roleRequest = 0;
 let extraRequest = 0;
 
 function showSection(current) {
-  const home = current === "home";
-  byId("home-view").hidden = !home;
-  byId("dashboard-shell").classList.toggle("showing-home", home);
-  const overview = byId("bot-overview");
-  const overviewSlot = byId(home ? "home-bot-overview" : "bot-overview-default");
-  if (overview.parentElement !== overviewSlot) overviewSlot.append(overview);
+  byId("home-view").hidden = current !== "home";
   byId("giveaways-view").hidden = current !== "giveaways";
   byId("giveaways-tab").setAttribute("aria-pressed", String(current === "giveaways"));
   byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
