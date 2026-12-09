@@ -904,3 +904,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .giveaway-message-editor summary { cursor: pointer; font-weight: 600; }
 .giveaway-message-editor[open] summary { margin-bottom: .65rem; }
 .giveaway-message-editor textarea { width: 100%; }
+
+.giveaway-prize-name { overflow-wrap: anywhere; }

@@ -1110,11 +1110,11 @@ const localTime = value => {
 function setGiveawayEditor(entry) {
   editedGiveaway = entry?.id || "";
   const editing = Boolean(entry);
-  byId("giveaway-form-title").textContent = uiText(editing ? "Modifier les messages" : "Créer un giveaway");
+  byId("giveaway-form-title").textContent = uiText(editing ? "Modifier le lot et les messages" : "Créer un giveaway");
   byId("giveaway-submit").textContent = uiText(editing ? "Enregistrer" : "Publier le giveaway");
   byId("giveaway-cancel-edit").hidden = !editing;
   byId("giveaway-creation-fields").hidden = byId("giveaway-creation-fields").disabled = editing;
-  for (const name of ["publicMessage", "privateMessage"]) {
+  for (const name of ["prize", "publicMessage", "privateMessage"]) {
     const input = giveawayForm.elements[name];
     input.value = entry?.[name] || input.defaultValue;
     input.dispatchEvent(new Event("editor:refresh"));
@@ -1131,7 +1131,7 @@ const giveawayPath = guild => `/moto/api/configuration/${guild}/giveaways`;
 function renderGiveaways(entries) {
   byId("giveaway-list").replaceChildren(...entries.map(entry => {
     const row = element("li", "", "panel");
-    row.append(element("strong", entry.prize), element("p",
+    row.append(element("strong", entry.prize.split(/\r?\n/, 1)[0], "giveaway-prize-name"), element("p",
       `${entry.participantCount} · ${uiText("Participants")} · ${new Date(entry.until).toLocaleString(document.documentElement.lang)}`,
       "context"));
     const link = element("a", uiText("Voir sur Discord"));
@@ -1141,10 +1141,10 @@ function renderGiveaways(entries) {
     const controls = element("div", "", "actions");
     controls.append(link);
     if (entry.state === "open") {
-      const edit = element("button", uiText("Modifier les messages"), "quiet");
+      const edit = element("button", uiText("Modifier le lot et les messages"), "quiet");
       edit.onclick = () => {
         setGiveawayEditor(entry);
-        byId("giveaway-public-message").focus();
+        byId("giveaway-prize").focus();
       };
       controls.append(edit);
       for (const [action, label] of [["draw", "Tirer maintenant"], ["cancel", "Annuler le giveaway"]]) {
@@ -1201,7 +1201,10 @@ function changeGiveaway(body) {
   return perform(async () => {
     const entries = await request(giveawayPath(guild), body);
     if (section !== "giveaways" || guild !== serverContext.value) return;
-    if (body.action === "create") giveawayForm.elements.prize.value = "";
+    if (body.action === "create") {
+      giveawayForm.elements.prize.value = "";
+      giveawayForm.elements.prize.dispatchEvent(new Event("editor:refresh"));
+    }
     if (body.action === "edit" || (body.action === "delete" && editedGiveaway === body.id)) setGiveawayEditor();
     renderGiveaways(entries);
     giveawayStatus.textContent = uiText(body.action === "delete" ? "Giveaway supprimé." : "Giveaway mis à jour.");
@@ -1217,8 +1220,8 @@ serverContext.addEventListener("change", () => { if (section === "giveaways") vo
 giveawayForm.onsubmit = event => {
   event.preventDefault();
   const {channel, prize, until, winners, publicMessage, privateMessage} = giveawayForm.elements;
-  const messages = {publicMessage:publicMessage.value, privateMessage:privateMessage.value};
-  void changeGiveaway(editedGiveaway ? {action:"edit", id:editedGiveaway, ...messages}
-    : {action:"create", channel:channel.value, prize:prize.value, until:new Date(until.value).getTime(),
-      winners:winners.valueAsNumber, ...messages});
+  const editable = {prize:prize.value, publicMessage:publicMessage.value, privateMessage:privateMessage.value};
+  void changeGiveaway(editedGiveaway ? {action:"edit", id:editedGiveaway, ...editable}
+    : {action:"create", channel:channel.value, until:new Date(until.value).getTime(),
+      winners:winners.valueAsNumber, ...editable});
 };

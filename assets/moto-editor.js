@@ -230,7 +230,7 @@
   const roles = byId("self-role-message");
   setupEditor(ticket, configurationGuild, copyControls(ticket));
   setupEditor(roles, configurationGuild, copyControls(roles, byId("self-role-preview-text")));
-  for (const id of ["giveaway-public-message", "giveaway-private-message"]) {
+  for (const id of ["giveaway-prize", "giveaway-public-message", "giveaway-private-message"]) {
     const input = byId(id);
     setupEditor(input, configurationGuild, copyControls(input));
   }
