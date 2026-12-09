@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
 final class MotoEngine {
-    private static final String VERSION = "0149";
+    private static final String VERSION = "0150";
     private final Context app;
     private final android.content.SharedPreferences prefs;
     private final File home, runtime, panel;
@@ -235,7 +235,7 @@ final class MotoEngine {
         }
     }
     Object configuration(String suffix, JSONObject body, boolean local) throws Exception {
-        if (!suffix.matches("[0-9]{16,22}(/(ready|releases|roadmap|tickets|members|logs|social|self-roles|honeypot|automod|stats|temp-voice))?"))
+        if (!suffix.matches("[0-9]{16,22}(/(ready|releases|roadmap|tickets|members|logs|social|self-roles|honeypot|automod|stats|temp-voice|giveaways))?"))
             throw new IllegalArgumentException("Configuration introuvable.");
         if (token.isEmpty()) throw new IllegalArgumentException("Enregistre le jeton du bot dans le tableau de bord.");
         if (!advancedEnabled()) throw new IllegalArgumentException("Démarre le moteur MXRP depuis les réglages des services.");

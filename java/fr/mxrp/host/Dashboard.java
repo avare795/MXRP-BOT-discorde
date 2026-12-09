@@ -213,7 +213,8 @@ final class Dashboard extends NanoHTTPD {
             String id = identity.getString("id");
             profiles.checkIdentity(profile, id);
             if (!bot.prefs.edit().putString("token", secret)
-                .putString("verifiedBotName", username).putString("verifiedBotId", id).commit())
+                .putString("verifiedBotName", username).putString("verifiedBotId", id)
+                .putString("verifiedBotAvatar", Discord.imageUrl("avatars", id, identity.optString("avatar", ""))).commit())
                 throw new Discord.Error(503, "Impossible d’enregistrer le jeton sur cet appareil.");
             ((HostService)app).reloadProfile(profiles, profile);
             return Discord.obj("ok", true, "bot", username, "invite", Discord.invitation(id));

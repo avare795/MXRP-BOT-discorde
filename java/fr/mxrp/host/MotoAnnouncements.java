@@ -53,7 +53,7 @@ final class MotoAnnouncements {
             var item = list.getJSONObject(i);
             int type = item.getInt("type");
             if (TYPES.contains(type)) output.add(Discord.obj("id", item.getString("id"), "name", item.getString("name"),
-                "category", parents.getOrDefault(item.optString("parent_id"), ""), "thread", type >= 10));
+                "category", parents.getOrDefault(item.optString("parent_id"), ""), "thread", type >= 10, "type", type));
         }
     }
     private void target(String guild, String channel) throws Exception {

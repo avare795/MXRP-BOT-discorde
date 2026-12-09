@@ -883,3 +883,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 650px) {
   .home-workspace { grid-template-columns: minmax(0, 1fr); }
 }
+
+.context-icon { width: 1.65rem; height: 1.65rem; display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: #303030; color: #ddd; font-size: .75rem; }
+.context-icon img { width: 100%; height: 100%; object-fit: cover; }
+.context-name { display: inline-flex; align-items: center; gap: .55rem; }
+#account-controls { flex-wrap: wrap; }
+#header-guild { max-width: min(13rem, 42vw); }
+#giveaway-form { margin-bottom: 1rem; }
+.giveaway-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
+
+@media (max-width: 640px) {
+  #account-controls { gap: .25rem; }
+  #account-controls .profile-picker > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #account-controls .context-icon { width: 1.25rem; height: 1.25rem; }
+  #account-controls select { max-width: 25vw; }
+}

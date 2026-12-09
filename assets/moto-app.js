@@ -49,6 +49,7 @@ async function loadBotProfiles() {
   botProfiles.replaceChildren(...profiles.map(profile => new Option(profile.name, profile.id)));
   botProfiles.value = chosenBot;
   renderHomeBots(profiles, current);
+  renderContextIcon(byId("header-bot-icon"), current);
   byId("bot-profile-picker").hidden = false;
   byId("active-bot-name").textContent = current.name;
   byId("bot-count").textContent = profiles.length + " / 4";
@@ -69,15 +70,43 @@ async function loadBotProfiles() {
   }));
   return true;
 }
+const headerGuild = byId("header-guild");
+function renderContextIcon(target, entry) {
+  target.hidden = !entry;
+  if (!entry) return;
+  target.textContent = Array.from(entry.name.trim())[0]?.toUpperCase() || "?";
+  if (!/^https:\/\/cdn\.discordapp\.com\/(avatars|icons)\/\d+\/(a_)?[a-fA-F0-9]{32}\.png\?size=64$/.test(entry.icon || "")) return;
+  const image = new Image(26, 26);
+  image.alt = "";
+  image.onerror = () => { target.textContent = Array.from(entry.name.trim())[0]?.toUpperCase() || "?"; };
+  image.src = entry.icon;
+  target.replaceChildren(image);
+}
+function contextName(entry, tag = "strong") {
+  const name = element(tag, "", "context-name");
+  const icon = element("span", "", "context-icon");
+  renderContextIcon(icon, entry);
+  name.append(icon, document.createTextNode(entry.name));
+  return name;
+}
+headerGuild.onchange = () => {
+  serverContext.value = headerGuild.value;
+  serverContext.dispatchEvent(new Event("change"));
+};
+serverContext.addEventListener("change", () => {
+  headerGuild.value = serverContext.value;
+  renderContextIcon(byId("header-guild-icon"), serverList.find(guild => guild.id === serverContext.value));
+});
+
 function renderHomeBots(profiles, current) {
-  byId("home-server-bot").textContent = current.name;
+  byId("home-server-bot").replaceChildren(contextName(current, "span"));
   byId("home-bots-list").replaceChildren(...profiles.map(profile => {
     const active = profile.id === chosenBot;
     const item = element("li", "");
     const button = element("button", "", "home-list-row");
     button.type = "button";
     button.setAttribute("aria-current", String(active));
-    button.append(element("strong", profile.name), element("small", uiText(active ? "Bot actif" : "Sélectionner")));
+    button.append(contextName(profile), element("small", uiText(active ? "Bot actif" : "Sélectionner")));
     button.onclick = () => switchBot(profile.id);
     item.append(button);
     return item;
@@ -90,7 +119,7 @@ function renderHomeServers() {
     const item = element("li", "");
     const button = element("button", "", "home-list-row");
     button.type = "button";
-    button.append(element("strong", guild.name), element("small", uiText("Gérer")));
+    button.append(contextName(guild), element("small", uiText("Gérer")));
     button.onclick = () => {
       serverContext.value = guild.id;
       byId("moderation-tab").click();
@@ -459,6 +488,8 @@ let extraRequest = 0;
 
 function showSection(current) {
   byId("home-view").hidden = current !== "home";
+  byId("giveaways-view").hidden = current !== "giveaways";
+  byId("giveaways-tab").setAttribute("aria-pressed", String(current === "giveaways"));
   byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
   byId("announcement").hidden = current !== "announcement";
   byId("tickets-view").hidden = current !== "tickets";
@@ -480,7 +511,7 @@ function showSection(current) {
   const serverPicker = byId("server-context");
   const serverSlot = byId(current === "models" ? "template-server-slot" : "server-context-home");
   if (serverPicker.parentElement !== serverSlot) serverSlot.append(serverPicker);
-  serverPicker.hidden = !current || ["home", "announcement", "connections", "services", "host-settings"].includes(current);
+  serverPicker.hidden = !current || ["home", "announcement", "connections", "services", "host-settings", "giveaways"].includes(current);
   document.dispatchEvent(new CustomEvent("host:section", {detail: current}));
   byId("announcement-tab").setAttribute("aria-pressed", String(current === "announcement"));
   byId("tickets-tab").setAttribute("aria-pressed", String(current === "tickets"));
@@ -616,6 +647,7 @@ async function loadServerList(force = false) {
       "Choisis un serveur après avoir invité le bot. Actualise ensuite les salons.";
     const preferred = serverList.some(entry => entry.id === current) ? current : serverList.length === 1 ? serverList[0].id : "";
     populateGuilds(serverContext, preferred);
+    populateGuilds(headerGuild, preferred);
     renderHomeServers();
     populateGuilds(guildSelect, guildSelect.value || serverContext.value);
     populateGuilds(extraGuild);
@@ -1059,3 +1091,81 @@ byId("first-run-guide").addEventListener("close", event => {
 for (const button of byId("first-run-guide").querySelectorAll("button")) {
   button.onclick = () => byId("first-run-guide").close(button.value);
 }
+
+const giveawayForm = byId("giveaway-form");
+const giveawayStatus = byId("giveaway-status");
+let giveawayLoad = 0;
+const giveawayPath = guild => `/moto/api/configuration/${guild}/giveaways`;
+
+function renderGiveaways(entries) {
+  byId("giveaway-list").replaceChildren(...entries.map(entry => {
+    const row = element("li", "", "panel");
+    row.append(element("strong", entry.prize), element("p",
+      `${entry.participantCount} · ${uiText("Participants")} · ${new Date(entry.until).toLocaleString(document.documentElement.lang)}`,
+      "context"));
+    const link = element("a", uiText("Voir sur Discord"));
+    link.href = `https://discord.com/channels/${entry.guild}/${entry.channel}/${entry.message}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const controls = element("div", "", "actions");
+    controls.append(link);
+    if (entry.state === "open") {
+      for (const [action, label] of [["draw", "Tirer maintenant"], ["cancel", "Annuler le giveaway"]]) {
+        const button = element("button", uiText(label), "quiet");
+        button.onclick = () => {
+          if (window.confirm(uiText(label) + " ?")) void changeGiveaway({action, id: entry.id});
+        };
+        controls.append(button);
+      }
+    } else {
+      controls.append(element("span", uiText(entry.state === "cancelled" ? "Annulé" : "Terminé"), "context"));
+    }
+    row.append(controls);
+    return row;
+  }));
+}
+
+async function loadGiveaways() {
+  const guild = serverContext.value;
+  const load = ++giveawayLoad;
+  const current = () => load === giveawayLoad && guild === serverContext.value && section === "giveaways";
+  giveawayForm.hidden = true;
+  renderGiveaways([]);
+  giveawayStatus.textContent = uiText(guild ? "Chargement…" : "Choisis un serveur Discord.");
+  if (!guild) return;
+  try {
+    const [entries, rooms] = await Promise.all([request(giveawayPath(guild)),
+      request(`/moto/api/annonces/salons/${guild}`)]);
+    if (!current()) return;
+    options(giveawayForm.elements.channel, uiText("Choisir un salon"), rooms.filter(room => room.type === 0), room => room.name);
+    renderGiveaways(entries);
+    giveawayStatus.textContent = entries.length ? "" : uiText("Aucun giveaway sur ce serveur.");
+    giveawayForm.hidden = false;
+  } catch (error) {
+    if (current()) giveawayStatus.textContent = error.message;
+  }
+}
+function changeGiveaway(body) {
+  const guild = serverContext.value;
+  if (!guild) return;
+  return perform(async () => {
+    const entries = await request(giveawayPath(guild), body);
+    if (section !== "giveaways" || guild !== serverContext.value) return;
+    if (body.action === "create") giveawayForm.elements.prize.value = "";
+    renderGiveaways(entries);
+    giveawayStatus.textContent = uiText("Giveaway mis à jour.");
+  });
+}
+byId("giveaways-tab").onclick = () => {
+  section = "giveaways";
+  showSection(section);
+  void loadGiveaways();
+};
+byId("giveaway-refresh").onclick = loadGiveaways;
+serverContext.addEventListener("change", () => { if (section === "giveaways") void loadGiveaways(); });
+giveawayForm.onsubmit = event => {
+  event.preventDefault();
+  const {channel, prize, minutes, winners} = giveawayForm.elements;
+  void changeGiveaway({action:"create", channel:channel.value, prize:prize.value,
+    minutes:minutes.valueAsNumber, winners:winners.valueAsNumber});
+};

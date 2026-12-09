@@ -49,7 +49,8 @@ final class BotProfiles {
         for (String id : ids) {
             var settings = prefs(id);
             result.put(Discord.obj("id", id, "configured", !settings.getString("token", "").isEmpty(), "name",
-                settings.getString("verifiedBotName", id.equals(MAIN) ? "Bot principal" : "Bot Discord")));
+                settings.getString("verifiedBotName", id.equals(MAIN) ? "Bot principal" : "Bot Discord"),
+                "icon", settings.getString("verifiedBotAvatar", "")));
         }
         return result;
     }
@@ -71,7 +72,8 @@ final class BotProfiles {
         String id;
         do { id = UUID.randomUUID().toString().substring(0, 8); } while (ids.contains(id));
         if (!prefs(id).edit().putString("token", token).putString("verifiedBotId", discordId)
-            .putString("verifiedBotName", name).commit())
+            .putString("verifiedBotName", name)
+            .putString("verifiedBotAvatar", Discord.imageUrl("avatars", discordId, identity.optString("avatar", ""))).commit())
             throw new IllegalStateException("Impossible d’enregistrer le bot.");
         ids.add(id);
         if (!primary.edit().putStringSet("botProfiles", ids).commit())

@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
             var edit = prefs.edit().putBoolean("lan", lan.isChecked()).putBoolean("boot", boot.isChecked())
                 .putBoolean("stayAwake", stayAwake.isChecked()).putBoolean("running", true);
             if (!secret.isEmpty() && !secret.equals(prefs.getString("token", "")))
-                edit.putString("token", secret).remove("verifiedBotId").remove("verifiedBotName");
+                edit.putString("token", secret).remove("verifiedBotId").remove("verifiedBotName").remove("verifiedBotAvatar");
             edit.apply();
             token.setText("");
             startForegroundService(new Intent(this, HostService.class));

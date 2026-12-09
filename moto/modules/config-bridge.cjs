@@ -97,11 +97,12 @@ function startConfigBridge(client, panelDirectory, actions) {
     };
     try {
       if (request.method === "GET" && request.url === "/health") return send(200, {ready: true});
-      const route = request.url.match(/^\/guild\/(\d{16,22})(?:\/(ready|releases|roadmap|tickets|members|logs|social|self-roles|honeypot|automod|stats|temp-voice))?$/);
+      const route = request.url.match(/^\/guild\/(\d{16,22})(?:\/(ready|releases|roadmap|tickets|members|logs|social|self-roles|honeypot|automod|stats|temp-voice|giveaways))?$/);
       if (!route) return send(404, {error: "Configuration introuvable."});
       const [, id, section] = route;
       const guild = client.guilds.cache.get(id);
       if (!guild?.available) return send(404, {error: "MXRP est indisponible sur ce serveur."});
+      if (request.method === "GET" && section === "giveaways") return send(200, actions.giveawayList(guild));
       if (request.method === "GET" && section === "ready") return send(200, {ready: true});
       if (request.method === "GET" && section === "members") return send(200, actions.memberStatus(id));
       if (request.method === "GET" && !section) return send(200, await listSettings(guild, await actions.status(id)));
@@ -116,6 +117,7 @@ function startConfigBridge(client, panelDirectory, actions) {
       const body = JSON.parse(Buffer.concat(bytes).toString("utf8"));
       if (!body || typeof body !== "object" || Array.isArray(body)) throw error("Formulaire invalide.");
       const logChange = label => actions.logConfiguration(id, "configuration", label, "Depuis le tableau de bord MXRP.");
+      if (section === "giveaways") return send(200, await actions.giveawayConfigure(guild, body));
       if (section === "temp-voice") {
         const settings = await actions.tempVoice(guild, body);
         logChange("Vocaux temporaires configurés");

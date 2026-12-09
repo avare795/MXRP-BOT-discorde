@@ -33,8 +33,13 @@
       </a>
       <div class="page-header-tools">
       <div id="account-controls" class="actions" hidden>
-        <label id="bot-profile-picker" class="profile-picker" hidden>Bot actif
+        <span id="header-bot-icon" class="context-icon"></span>
+        <label id="bot-profile-picker" class="profile-picker" hidden><span>Bot actif</span>
           <select id="bot-profiles"></select>
+        </label>
+        <span id="header-guild-icon" class="context-icon"></span>
+        <label class="profile-picker" for="header-guild"><span>Serveur actif</span>
+          <select id="header-guild"><option value="">Choisir un serveur</option></select>
         </label>
         <button id="logout" class="quiet" hidden>Déconnexion</button>
       </div>
@@ -70,6 +75,7 @@
           <section class="nav-group" aria-label="Serveur">
             <h2>Serveur</h2>
             <button class="quiet" id="announcement-tab" aria-pressed="true">Messages</button>
+            <button type="button" class="quiet" id="giveaways-tab" aria-pressed="false">Giveaways</button>
             <button class="quiet" id="social-tab" aria-pressed="false">Réseaux sociaux</button>
             <button class="quiet" id="members-tab" aria-pressed="false">Accueil et départs</button>
             <button class="quiet" id="temp-voice-tab" aria-pressed="false">Vocaux temporaires</button>
@@ -119,6 +125,21 @@
       <select id="configuration-guild"><option value="">Choisir un serveur</option></select>
       <button type="button" class="quiet" id="configuration-refresh">Actualiser</button>
     </div>
+    <section id="giveaways-view" hidden>
+      <header class="template-heading"><h2>Giveaways</h2><button type="button" id="giveaway-refresh" class="quiet">Actualiser</button></header>
+      <p id="giveaway-status" role="status" class="context"></p>
+      <form id="giveaway-form" class="panel settings-card" hidden>
+        <h3>Créer un giveaway</h3>
+        <label>Lot<input name="prize" maxlength="150" required></label>
+        <label>Salon textuel<select name="channel" required></select></label>
+        <div class="giveaway-fields">
+          <label>Durée (en minutes)<input name="minutes" type="number" min="1" max="43200" value="60" required></label>
+          <label>Nombre de gagnants<input name="winners" type="number" min="1" max="20" value="1" required></label>
+        </div>
+        <button type="submit" class="primary">Publier le giveaway</button>
+      </form>
+      <ul id="giveaway-list" class="home-list"></ul>
+    </section>
       <section id="models-view" class="view" hidden>
         <div id="template-overview" class="template-overview">
         <header class="template-heading">

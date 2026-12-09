@@ -137,7 +137,12 @@ final class Discord {
     private void rememberBot(JSONObject user) throws JSONException {
         if (closed || !token.equals(prefs.getString("token", ""))) return;
         prefs.edit().putString("verifiedBotId", id(user.getString("id")))
-            .putString("verifiedBotName", user.getString("username")).apply();
+            .putString("verifiedBotName", user.getString("username"))
+            .putString("verifiedBotAvatar", imageUrl("avatars", user.getString("id"), user.optString("avatar", ""))).apply();
+    }
+    static String imageUrl(String kind, String id, String hash) {
+        if (!id.matches("[0-9]{16,22}") || !hash.matches("(?:a_)?[a-fA-F0-9]{32}")) return "";
+        return "https://cdn.discordapp.com/" + kind + "/" + id + "/" + hash + ".png?size=64";
     }
     static String invitation(String botId) {
         if (!botId.matches("[0-9]{16,22}")) return "";
@@ -250,7 +255,8 @@ final class Discord {
             JSONArray page = (JSONArray)rest("GET", "/users/@me/guilds?limit=200" + after, null);
             for (int i = 0; i < page.length(); i++) {
                 var guild = page.getJSONObject(i);
-                result.put(obj("id", guild.getString("id"), "name", guild.getString("name")));
+                result.put(obj("id", guild.getString("id"), "name", guild.getString("name"),
+                    "icon", imageUrl("icons", guild.getString("id"), guild.optString("icon", ""))));
             }
             if (page.length() < 200) break;
             after = "&after=" + page.getJSONObject(page.length() - 1).getString("id");

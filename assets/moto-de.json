@@ -135,5 +135,19 @@
   "Gérer les bots": "Bots verwalten",
   "Serveurs gérés": "Verwaltete Server",
   "Aucun serveur pour ce bot.": "Dieser Bot hat keine Server.",
-  "Gérer": "Verwalten"
+  "Gérer": "Verwalten",
+  "Serveur actif": "Aktiver Server",
+  "Créer un giveaway": "Gewinnspiel erstellen",
+  "Lot": "Preis",
+  "Durée (en minutes)": "Dauer (Minuten)",
+  "Nombre de gagnants": "Anzahl der Gewinner",
+  "Publier le giveaway": "Gewinnspiel veröffentlichen",
+  "Participants": "Teilnehmer",
+  "Voir sur Discord": "Auf Discord ansehen",
+  "Tirer maintenant": "Jetzt auslosen",
+  "Annuler le giveaway": "Gewinnspiel abbrechen",
+  "Annulé": "Abgebrochen",
+  "Terminé": "Beendet",
+  "Aucun giveaway sur ce serveur.": "Auf diesem Server gibt es keine Gewinnspiele.",
+  "Giveaway mis à jour.": "Gewinnspiel aktualisiert."
 }

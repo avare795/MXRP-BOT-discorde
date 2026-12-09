@@ -135,5 +135,19 @@
   "Gérer les bots": "Manage bots",
   "Serveurs gérés": "Managed servers",
   "Aucun serveur pour ce bot.": "This bot has no servers.",
-  "Gérer": "Manage"
+  "Gérer": "Manage",
+  "Serveur actif": "Active server",
+  "Créer un giveaway": "Create a giveaway",
+  "Lot": "Prize",
+  "Durée (en minutes)": "Duration (minutes)",
+  "Nombre de gagnants": "Number of winners",
+  "Publier le giveaway": "Publish giveaway",
+  "Participants": "Participants",
+  "Voir sur Discord": "View on Discord",
+  "Tirer maintenant": "Draw now",
+  "Annuler le giveaway": "Cancel giveaway",
+  "Annulé": "Cancelled",
+  "Terminé": "Ended",
+  "Aucun giveaway sur ce serveur.": "No giveaways on this server.",
+  "Giveaway mis à jour.": "Giveaway updated."
 }

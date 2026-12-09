@@ -8,6 +8,7 @@ const {
   MessageFlags, Partials, PermissionFlagsBits, SlashCommandBuilder,
 } = require("discord.js");
 const {registerTickets} = require("./tickets.cjs");
+const {registerGiveaways} = require("./giveaways.cjs");
 const {startConfigBridge} = require("./config-bridge.cjs");
 const {registerMemberNotices} = require("./member-notices.cjs");
 const {registerServerLogs} = require("./server-logs.cjs");
@@ -110,6 +111,7 @@ function save(file, value) {
 
 const servers = read(stateFile, {});
 const roadmaps = read(roadmapFile, {});
+const giveaways = registerGiveaways(client, {read, save, directory: panel});
 const tickets = registerTickets(client, {read, save, directory: panel});
 const memberNotices = registerMemberNotices(client, {read, save, directory: panel, enabled: membersEnabled});
 const serverLogs = registerServerLogs(client, {read, save, directory: panel});
@@ -540,6 +542,7 @@ client.once(Events.ClientReady, async ready => {
       status: configurationStatus, releases: configureReleases, roadmap: configureRoadmap,
       disable: disableUpdate, tickets: tickets.publishSetup, removeTicketPanel: tickets.removePanel,
       ticketAvailability: tickets.setAvailability,
+      giveawayList: giveaways.list, giveawayConfigure: giveaways.configure,
       members: memberNotices.configure, memberStatus: memberNotices.status,
       logs: serverLogs.configure, logConfiguration: serverLogs.emit,
       social: social.configure,

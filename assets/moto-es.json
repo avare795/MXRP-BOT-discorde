@@ -136,5 +136,19 @@
   "Gérer les bots": "Gestionar bots",
   "Serveurs gérés": "Servidores gestionados",
   "Aucun serveur pour ce bot.": "Este bot no tiene servidores.",
-  "Gérer": "Gestionar"
+  "Gérer": "Gestionar",
+  "Serveur actif": "Servidor activo",
+  "Créer un giveaway": "Crear un sorteo",
+  "Lot": "Premio",
+  "Durée (en minutes)": "Duración (minutos)",
+  "Nombre de gagnants": "Número de ganadores",
+  "Publier le giveaway": "Publicar sorteo",
+  "Participants": "Participantes",
+  "Voir sur Discord": "Ver en Discord",
+  "Tirer maintenant": "Sortear ahora",
+  "Annuler le giveaway": "Cancelar sorteo",
+  "Annulé": "Cancelado",
+  "Terminé": "Finalizado",
+  "Aucun giveaway sur ce serveur.": "No hay sorteos en este servidor.",
+  "Giveaway mis à jour.": "Sorteo actualizado."
 }

@@ -136,5 +136,19 @@
   "Gérer les bots": "Gestisci i bot",
   "Serveurs gérés": "Server gestiti",
   "Aucun serveur pour ce bot.": "Questo bot non ha server.",
-  "Gérer": "Gestisci"
+  "Gérer": "Gestisci",
+  "Serveur actif": "Server attivo",
+  "Créer un giveaway": "Crea un giveaway",
+  "Lot": "Premio",
+  "Durée (en minutes)": "Durata (minuti)",
+  "Nombre de gagnants": "Numero di vincitori",
+  "Publier le giveaway": "Pubblica giveaway",
+  "Participants": "Partecipanti",
+  "Voir sur Discord": "Vedi su Discord",
+  "Tirer maintenant": "Estrai ora",
+  "Annuler le giveaway": "Annulla giveaway",
+  "Annulé": "Annullato",
+  "Terminé": "Terminato",
+  "Aucun giveaway sur ce serveur.": "Nessun giveaway su questo server.",
+  "Giveaway mis à jour.": "Giveaway aggiornato."
 }
