@@ -150,5 +150,14 @@
   "Annulé": "Cancelado",
   "Terminé": "Finalizado",
   "Aucun giveaway sur ce serveur.": "No hay sorteos en este servidor.",
-  "Giveaway mis à jour.": "Sorteo actualizado."
+  "Giveaway mis à jour.": "Sorteo actualizado.",
+  "Date et heure de fin": "Fecha y hora de finalización",
+  "Message des gagnants dans le salon": "Anuncio de ganadores en el canal",
+  "Message privé des gagnants": "Mensaje privado a los ganadores",
+  "Message public": "Mensaje público",
+  "Message privé": "Mensaje privado",
+  "Modifier les messages": "Editar mensajes",
+  "Variables disponibles": "Variables disponibles",
+  "Annonce indisponible": "Anuncio no disponible",
+  "Messages privés non remis": "Mensajes privados no entregados"
 }

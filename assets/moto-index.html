@@ -129,14 +129,29 @@
       <header class="template-heading"><h2>Giveaways</h2><button type="button" id="giveaway-refresh" class="quiet">Actualiser</button></header>
       <p id="giveaway-status" role="status" class="context"></p>
       <form id="giveaway-form" class="panel settings-card" hidden>
-        <h3>Créer un giveaway</h3>
-        <label>Lot<input name="prize" maxlength="150" required></label>
-        <label>Salon textuel<select name="channel" required></select></label>
-        <div class="giveaway-fields">
-          <label>Durée (en minutes)<input name="minutes" type="number" min="1" max="43200" value="60" required></label>
-          <label>Nombre de gagnants<input name="winners" type="number" min="1" max="20" value="1" required></label>
-        </div>
-        <button type="submit" class="primary">Publier le giveaway</button>
+        <h3 id="giveaway-form-title">Créer un giveaway</h3>
+        <fieldset id="giveaway-creation-fields" class="giveaway-creation-fields">
+          <label>Lot<input name="prize" maxlength="150" required></label>
+          <label>Salon textuel<select name="channel" required></select></label>
+          <div class="giveaway-fields">
+            <label>Date et heure de fin<input name="until" type="datetime-local" required></label>
+            <label>Nombre de gagnants<input name="winners" type="number" min="1" max="20" value="1" required></label>
+          </div>
+          <p id="giveaway-timezone" class="context"></p>
+        </fieldset>
+        <details id="giveaway-public-editor" class="giveaway-message-editor">
+          <summary>Message des gagnants dans le salon</summary>
+          <label for="giveaway-public-message">Message public</label>
+          <textarea id="giveaway-public-message" name="publicMessage" rows="4" maxlength="1200" aria-describedby="giveaway-message-variables" required>🎉 Congratulations {winners}! You won **{prize}**. Please contact the staff to claim your prize.</textarea>
+        </details>
+        <details id="giveaway-private-editor" class="giveaway-message-editor">
+          <summary>Message privé des gagnants</summary>
+          <label for="giveaway-private-message">Message privé</label>
+          <textarea id="giveaway-private-message" name="privateMessage" rows="4" maxlength="1200" aria-describedby="giveaway-message-variables" required>🎉 Congratulations {winner}! You won **{prize}** on **{server}**. Please contact the staff in {channel} to claim your prize.</textarea>
+        </details>
+        <p id="giveaway-message-variables" class="context">Variables disponibles <code>{winners}</code>, <code>{winner}</code>, <code>{prize}</code>, <code>{server}</code>, <code>{channel}</code>.</p>
+        <div class="actions"><button type="submit" class="primary" id="giveaway-submit">Publier le giveaway</button>
+        <button type="button" class="quiet" id="giveaway-cancel-edit" hidden>Annuler</button></div>
       </form>
       <ul id="giveaway-list" class="home-list"></ul>
     </section>

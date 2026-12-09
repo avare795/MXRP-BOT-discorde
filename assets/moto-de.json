@@ -149,5 +149,14 @@
   "Annulé": "Abgebrochen",
   "Terminé": "Beendet",
   "Aucun giveaway sur ce serveur.": "Auf diesem Server gibt es keine Gewinnspiele.",
-  "Giveaway mis à jour.": "Gewinnspiel aktualisiert."
+  "Giveaway mis à jour.": "Gewinnspiel aktualisiert.",
+  "Date et heure de fin": "Datum und Uhrzeit der Auslosung",
+  "Message des gagnants dans le salon": "Gewinner im Kanal bekannt geben",
+  "Message privé des gagnants": "Direktnachricht an Gewinner",
+  "Message public": "Öffentliche Nachricht",
+  "Message privé": "Direktnachricht",
+  "Modifier les messages": "Nachrichten bearbeiten",
+  "Variables disponibles": "Verfügbare Platzhalter",
+  "Annonce indisponible": "Ankündigung nicht verfügbar",
+  "Messages privés non remis": "Direktnachrichten nicht zugestellt"
 }

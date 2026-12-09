@@ -149,5 +149,14 @@
   "Annulé": "Cancelled",
   "Terminé": "Ended",
   "Aucun giveaway sur ce serveur.": "No giveaways on this server.",
-  "Giveaway mis à jour.": "Giveaway updated."
+  "Giveaway mis à jour.": "Giveaway updated.",
+  "Date et heure de fin": "End date and time",
+  "Message des gagnants dans le salon": "Winner announcement in the channel",
+  "Message privé des gagnants": "Direct message to winners",
+  "Message public": "Public message",
+  "Message privé": "Direct message",
+  "Modifier les messages": "Edit messages",
+  "Variables disponibles": "Available placeholders",
+  "Annonce indisponible": "Announcement unavailable",
+  "Messages privés non remis": "Direct messages not delivered"
 }

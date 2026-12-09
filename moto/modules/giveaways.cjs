@@ -1,11 +1,12 @@
 const {join} = require("node:path");
-const {randomUUID, randomInt} = require("node:crypto");
+const {randomUUID, randomInt, createHash} = require("node:crypto");
 const {Events, ChannelType, PermissionFlagsBits: P, MessageFlags} = require("discord.js");
 
 function registerGiveaways(client, {read, save, directory}) {
   const file = join(directory, "giveaways.json");
   let entries = read(file, {});
   const updating = new Set();
+  const retryAfter = new Map();
   const fail = message => Object.assign(new Error(message), {status: 400});
   const update = entry => {
     const next = {...entries, [entry.id]: entry};
@@ -13,32 +14,92 @@ function registerGiveaways(client, {read, save, directory}) {
     entries = next;
   };
   const button = entry => [{type: 1, components: [{
-    type: 2, style: 1, label: "Participer / se retirer", custom_id: `mxrp-giveaway:${entry.id}`,
+    type: 2, style: 1, label: "Enter / withdraw", custom_id: `mxrp-giveaway:${entry.id}`,
   }]}];
   function message(entry) {
-    const lines = [`🎁 **Giveaway** · ${entry.prize}`, `Fin <t:${Math.floor(entry.until / 1000)}:R> · ${entry.count} gagnant(s)`];
-    if (entry.state === "cancelled") lines.push("Concours annulé.");
+    const lines = [`🎁 **Giveaway** · ${entry.prize}`, `Ends <t:${Math.floor(entry.until / 1000)}:R> · ${entry.count} winner(s)`];
+    if (entry.state === "cancelled") lines.push("Giveaway cancelled.");
     if (entry.state === "drawn") lines.push(entry.winners.length
-      ? "Gagnants · " + entry.winners.map(id => `<@${id}>`).join(", ") : "Aucun participant.");
+      ? "Winners · " + entry.winners.map(id => `<@${id}>`).join(", ") : "No entries.");
     return {content: lines.join("\n"), components: entry.state === "open" ? button(entry) : [],
-      allowedMentions: {parse: [], users: entry.winners || []}};
+      allowedMentions: {parse: []}};
   }
   const list = guild => Object.values(entries).filter(entry => entry.guild === guild.id)
     .sort((a, b) => b.until - a.until).slice(0, 100).map(({participants, ...entry}) => ({
       ...entry, participantCount: participants.length,
     }));
+  const defaults = {
+    publicMessage: "🎉 Congratulations {winners}! You won **{prize}**. Please contact the staff to claim your prize.",
+    privateMessage: "🎉 Congratulations {winner}! You won **{prize}** on **{server}**. Please contact the staff in {channel} to claim your prize.",
+  };
+  function templates(body) {
+    return Object.fromEntries(Object.entries(defaults).map(([field, fallback]) => {
+      const value = body[field] === undefined ? fallback : body[field];
+      if (typeof value !== "string" || !value.trim() || value.length > 1200)
+        throw fail("Les messages doivent contenir entre 1 et 1 200 caractères.");
+      return [field, value.trim()];
+    }));
+  }
+  function notification(entry, winner) {
+    const mentions = entry.winners.map(id => `<@${id}>`);
+    const variables = {winners: mentions.join(", "), winner: winner ? `<@${winner}>` : mentions.join(", "),
+      prize: entry.prize, channel: `<#${entry.channel}>`, server: client.guilds.cache.get(entry.guild)?.name || "Discord"};
+    const key = winner ? "privateMessage" : "publicMessage";
+    let content = (entry[key] || defaults[key]).replace(/\{(winners|winner|prize|channel|server)\}/g, (_, field) => variables[field]).slice(0, 2000);
+    if (!winner && !mentions.every(mention => content.includes(mention))) {
+      const prefix = mentions.join(", ") + "\n";
+      content = prefix + content.slice(0, 2000 - prefix.length);
+    }
+    const nonce = createHash("sha256").update(entry.id + ":" + (winner || "public")).digest("hex").slice(0, 24);
+    return {content, nonce, enforceNonce: true, allowedMentions: {parse: [], users: winner ? [] : entry.winners}};
+  }
+  function needsDelivery(entry) {
+    return entry.pending || entry.delivery?.public === "pending" ||
+      Object.values(entry.delivery?.private || {}).includes("pending");
+  }
   async function publishResult(entry) {
-    if (!entry.pending || updating.has(entry.id)) return;
+    if (!needsDelivery(entry) || updating.has(entry.id) || Date.now() < (retryAfter.get(entry.id) || 0)) return;
     updating.add(entry.id);
+    async function deliver(task) {
+      try { await task(); return "sent"; }
+      catch (error) {
+        if ([10003,10008,10013,50001,50007,50013].includes(error.code)) return "unavailable";
+        console.warn("Résultat giveaway en attente", error.code || error.name);
+        return "pending";
+      }
+    }
     try {
-      const room = await client.channels.fetch(entry.channel);
-      if (room?.guildId !== entry.guild) return;
-      await room.messages.edit(entry.message, message(entry));
-      update({...entries[entry.id], pending: false});
-    } catch (error) {
-      if ([10003, 10008].includes(error.code)) update({...entries[entry.id], pending: false, unavailable: true});
-      else console.warn("Résultat giveaway en attente", error.code || error.name);
-    } finally { updating.delete(entry.id); }
+      if (entry.pending) {
+        const status = await deliver(async () => {
+          const room = await client.channels.fetch(entry.channel);
+          if (room?.guildId !== entry.guild) throw Object.assign(new Error(), {code:10003});
+          await room.messages.edit(entry.message, message(entry));
+        });
+        if (status !== "pending") update({...entries[entry.id], pending: false, unavailable: status === "unavailable"});
+      }
+      if (entry.delivery?.public === "pending") {
+        const status = await deliver(async () => {
+          const room = await client.channels.fetch(entry.channel);
+          if (room?.guildId !== entry.guild) throw Object.assign(new Error(), {code:10003});
+          await room.send(notification(entry));
+        });
+        const current = entries[entry.id];
+        update({...current, delivery: {...current.delivery, public: status}});
+      }
+      for (const [id, status] of Object.entries(entry.delivery?.private || {})) {
+        if (status !== "pending") continue;
+        const result = await deliver(async () => {
+          const recipient = await client.users.fetch(id);
+          await recipient.send(notification(entry, id));
+        });
+        const current = entries[entry.id];
+        update({...current, delivery: {...current.delivery, private: {...current.delivery.private,[id]:result}}});
+      }
+    } finally {
+      updating.delete(entry.id);
+      if (needsDelivery(entries[entry.id])) retryAfter.set(entry.id, Date.now() + 30000);
+      else retryAfter.delete(entry.id);
+    }
   }
   async function finish(entry, state) {
     if (entry.state !== "open") return publishResult(entry);
@@ -52,23 +113,31 @@ function registerGiveaways(client, {read, save, directory}) {
         if (index < pool.length) pool[index] = last;
       }
     }
-    const result = {...entry, state, winners, pending: true};
+    const delivery = winners.length ? {public:"pending", private:Object.fromEntries(winners.map(id => [id, "pending"]))} : null;
+    const result = {...entry, state, winners, pending: true, delivery};
     update(result);
-    await publishResult(result);
+    void publishResult(result).catch(console.error);
   }
   async function configure(guild, body) {
     if (body.action !== "create") {
       const entry = entries[body.id];
-      if (!entry || entry.guild !== guild.id || !["draw", "cancel"].includes(body.action))
+      if (!entry || entry.guild !== guild.id || !["draw", "cancel", "edit"].includes(body.action))
         throw fail("Choisis un giveaway de ce serveur.");
+      if (body.action === "edit") {
+        if (entry.state !== "open" || Date.now() >= entry.until) throw fail("Ce giveaway est terminé.");
+        update({...entry, ...templates(body)});
+        return list(guild);
+      }
       await finish(entry, body.action === "draw" ? "drawn" : "cancelled");
       return list(guild);
     }
     const prize = typeof body.prize === "string" ? body.prize.trim().replace(/[\r\n]/g, " ") : "";
-    const {minutes, winners} = body;
-    if (!prize || prize.length > 150 || !Number.isInteger(minutes) || minutes < 1 || minutes > 43200 ||
+    const {until, winners} = body;
+    const now = Date.now();
+    const messages = templates(body);
+    if (!prize || prize.length > 150 || !Number.isSafeInteger(until) || until <= now || until > now + 30 * 86400000 ||
         !Number.isInteger(winners) || winners < 1 || winners > 20 || !/^\d{16,22}$/.test(body.channel))
-      throw fail("Renseigne un lot, un salon, une durée entre 1 minute et 30 jours et jusqu’à 20 gagnants.");
+      throw fail("Renseigne un lot, un salon, une date de fin dans les 30 prochains jours et jusqu’à 20 gagnants.");
     if (Object.values(entries).filter(entry => entry.guild === guild.id && entry.state === "open").length >= 20)
       throw fail("Limite de 20 giveaways actifs sur ce serveur.");
     const room = await guild.channels.fetch(body.channel);
@@ -76,7 +145,7 @@ function registerGiveaways(client, {read, save, directory}) {
     if (room?.type !== ChannelType.GuildText || !room.permissionsFor(bot)?.has([P.ViewChannel,P.SendMessages,P.ReadMessageHistory]))
       throw fail("Choisis un salon texte où le bot peut lire et envoyer des messages.");
     const entry = {id: randomUUID(), guild: guild.id, channel: room.id, prize, count: winners,
-      until: Date.now() + minutes * 60000, state: "open", participants: [], winners: []};
+      until, ...messages, state: "open", participants: [], winners: []};
     const sent = await room.send(message(entry));
     try { update({...entry, message: sent.id}); }
     catch (error) { await sent.delete().catch(() => {}); throw error; }
@@ -89,17 +158,17 @@ function registerGiveaways(client, {read, save, directory}) {
       const entry = entries[interaction.customId.slice("mxrp-giveaway:".length)];
       if (!entry || entry.guild !== interaction.guildId || entry.message !== interaction.message.id ||
           entry.state !== "open" || Date.now() >= entry.until) {
-        await interaction.reply({content:"Ce giveaway est terminé.", flags: MessageFlags.Ephemeral});
+        await interaction.reply({content:"This giveaway has ended.", flags: MessageFlags.Ephemeral});
         return;
       }
       const id = interaction.user.id;
       const joined = entry.participants.includes(id);
       if (!joined && entry.participants.length >= 10000) {
-        await interaction.reply({content:"Ce giveaway a atteint sa limite de participants.", flags: MessageFlags.Ephemeral});
+        await interaction.reply({content:"This giveaway has reached its entry limit.", flags: MessageFlags.Ephemeral});
         return;
       }
       update({...entry, participants: joined ? entry.participants.filter(value => value !== id) : [...entry.participants,id]});
-      await interaction.reply({content:joined ? "Participation retirée." : "Participation enregistrée.", flags: MessageFlags.Ephemeral});
+      await interaction.reply({content:joined ? "Your entry was withdrawn." : "Your entry was recorded.", flags: MessageFlags.Ephemeral});
     } catch (error) { console.warn("Participation giveaway", error.code || error.name); }
   });
   setInterval(() => {
@@ -107,7 +176,7 @@ function registerGiveaways(client, {read, save, directory}) {
     for (const entry of Object.values(entries)) {
       if (!client.guilds.cache.has(entry.guild)) continue;
       if (entry.state === "open" && entry.until <= Date.now()) void finish(entry,"drawn").catch(console.error);
-      else if (entry.pending) void publishResult(entry).catch(console.error);
+      else if (needsDelivery(entry)) void publishResult(entry).catch(console.error);
     }
   }, 5000).unref();
   return {list, configure};
