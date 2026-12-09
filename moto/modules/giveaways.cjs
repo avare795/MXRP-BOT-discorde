@@ -18,6 +18,7 @@ function registerGiveaways(client, {read, save, directory}) {
   }]}];
   function message(entry) {
     const lines = [`🎁 **Giveaway** · ${entry.prize}`, `Ends <t:${Math.floor(entry.until / 1000)}:R> · ${entry.count} winner(s)`];
+    lines.push(`**Participants:** ${entry.participants.length}`);
     if (entry.state === "cancelled") lines.push("Giveaway cancelled.");
     if (entry.state === "drawn") lines.push(entry.winners.length
       ? "Winners · " + entry.winners.map(id => `<@${id}>`).join(", ") : "No entries.");
@@ -56,6 +57,30 @@ function registerGiveaways(client, {read, save, directory}) {
   function needsDelivery(entry) {
     return entry.pending || entry.delivery?.public === "pending" ||
       Object.values(entry.delivery?.private || {}).includes("pending");
+  }
+  async function refreshParticipantCount(id) {
+    const entry = entries[id];
+    if (entry.state !== "open" || entry.counterUnavailable || entry.displayedCount === entry.participants.length ||
+        updating.has(id) || Date.now() < (retryAfter.get(id) || 0)) return;
+    updating.add(id);
+    try {
+      const room = await client.channels.fetch(entry.channel);
+      const current = entries[id];
+      if (current.state !== "open" || room?.guildId !== current.guild) return;
+      await room.messages.edit(current.message, message(current));
+      update({...entries[id], displayedCount: current.participants.length});
+      retryAfter.delete(id);
+    } catch (error) {
+      if ([10003,10008].includes(error.code)) update({...entries[id], counterUnavailable:true});
+      else {
+        retryAfter.set(id, Date.now() + 30000);
+        console.warn("Compteur giveaway en attente", error.code || error.name);
+      }
+    } finally {
+      updating.delete(id);
+      // A draw may have happened while Discord was processing the counter edit.
+      if (entries[id].state !== "open") retryAfter.delete(id);
+    }
   }
   async function publishResult(entry) {
     if (!needsDelivery(entry) || updating.has(entry.id) || Date.now() < (retryAfter.get(entry.id) || 0)) return;
@@ -147,7 +172,7 @@ function registerGiveaways(client, {read, save, directory}) {
     const entry = {id: randomUUID(), guild: guild.id, channel: room.id, prize, count: winners,
       until, ...messages, state: "open", participants: [], winners: []};
     const sent = await room.send(message(entry));
-    try { update({...entry, message: sent.id}); }
+    try { update({...entry, message: sent.id, displayedCount: 0}); }
     catch (error) { await sent.delete().catch(() => {}); throw error; }
     return list(guild);
   }
@@ -168,6 +193,7 @@ function registerGiveaways(client, {read, save, directory}) {
         return;
       }
       update({...entry, participants: joined ? entry.participants.filter(value => value !== id) : [...entry.participants,id]});
+      void refreshParticipantCount(entry.id).catch(console.error);
       await interaction.reply({content:joined ? "Your entry was withdrawn." : "Your entry was recorded.", flags: MessageFlags.Ephemeral});
     } catch (error) { console.warn("Participation giveaway", error.code || error.name); }
   });
@@ -176,6 +202,7 @@ function registerGiveaways(client, {read, save, directory}) {
     for (const entry of Object.values(entries)) {
       if (!client.guilds.cache.has(entry.guild)) continue;
       if (entry.state === "open" && entry.until <= Date.now()) void finish(entry,"drawn").catch(console.error);
+      else if (entry.state === "open") void refreshParticipantCount(entry.id).catch(console.error);
       else if (needsDelivery(entry)) void publishResult(entry).catch(console.error);
     }
   }, 5000).unref();
