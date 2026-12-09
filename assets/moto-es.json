@@ -159,5 +159,8 @@
   "Modifier les messages": "Editar mensajes",
   "Variables disponibles": "Variables disponibles",
   "Annonce indisponible": "Anuncio no disponible",
-  "Messages privés non remis": "Mensajes privados no entregados"
+  "Messages privés non remis": "Mensajes privados no entregados",
+  "Supprimer le giveaway": "Eliminar sorteo",
+  "Supprimer le giveaway et son message Discord ?": "¿Eliminar el sorteo y su mensaje de Discord?",
+  "Giveaway supprimé.": "Sorteo eliminado."
 }

@@ -1160,6 +1160,12 @@ function renderGiveaways(entries) {
       const missed = Object.values(entry.delivery?.private || {}).filter(value => value === "unavailable").length;
       if (missed) controls.append(element("span", missed + " · " + uiText("Messages privés non remis"), "context"));
     }
+    const remove = element("button", uiText("Supprimer le giveaway"), "quiet danger");
+    remove.onclick = () => {
+      if (window.confirm(uiText("Supprimer le giveaway et son message Discord ?")))
+        void changeGiveaway({action:"delete", id:entry.id});
+    };
+    controls.append(remove);
     row.append(controls);
     return row;
   }));
@@ -1196,9 +1202,9 @@ function changeGiveaway(body) {
     const entries = await request(giveawayPath(guild), body);
     if (section !== "giveaways" || guild !== serverContext.value) return;
     if (body.action === "create") giveawayForm.elements.prize.value = "";
-    if (body.action === "edit") setGiveawayEditor();
+    if (body.action === "edit" || (body.action === "delete" && editedGiveaway === body.id)) setGiveawayEditor();
     renderGiveaways(entries);
-    giveawayStatus.textContent = uiText("Giveaway mis à jour.");
+    giveawayStatus.textContent = uiText(body.action === "delete" ? "Giveaway supprimé." : "Giveaway mis à jour.");
   });
 }
 byId("giveaways-tab").onclick = () => {

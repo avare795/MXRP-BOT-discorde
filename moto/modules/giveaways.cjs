@@ -6,6 +6,7 @@ function registerGiveaways(client, {read, save, directory}) {
   const file = join(directory, "giveaways.json");
   let entries = read(file, {});
   const updating = new Set();
+  const deleting = new Set();
   const retryAfter = new Map();
   const fail = message => Object.assign(new Error(message), {status: 400});
   const update = entry => {
@@ -143,11 +144,35 @@ function registerGiveaways(client, {read, save, directory}) {
     update(result);
     void publishResult(result).catch(console.error);
   }
+  async function remove(entry) {
+    if (updating.has(entry.id) || deleting.has(entry.id))
+      throw fail("Une mise à jour est en cours. Réessaie dans quelques instants.");
+    deleting.add(entry.id);
+    try {
+      try {
+        const room = await client.channels.fetch(entry.channel);
+        if (room && room.guildId !== entry.guild) throw fail("Ce message appartient à un autre serveur.");
+        if (room) await room.messages.delete(entry.message);
+      } catch (error) {
+        if (![10003, 10008].includes(error.code)) throw error;
+      }
+      const next = {...entries};
+      delete next[entry.id];
+      save(file, next);
+      entries = next;
+      retryAfter.delete(entry.id);
+    } finally { deleting.delete(entry.id); }
+  }
   async function configure(guild, body) {
     if (body.action !== "create") {
       const entry = entries[body.id];
-      if (!entry || entry.guild !== guild.id || !["draw", "cancel", "edit"].includes(body.action))
+      if (!entry || entry.guild !== guild.id || !["draw", "cancel", "edit", "delete"].includes(body.action))
         throw fail("Choisis un giveaway de ce serveur.");
+      if (body.action === "delete") {
+        await remove(entry);
+        return list(guild);
+      }
+      if (deleting.has(entry.id)) throw fail("Ce giveaway est en cours de suppression.");
       if (body.action === "edit") {
         if (entry.state !== "open" || Date.now() >= entry.until) throw fail("Ce giveaway est terminé.");
         update({...entry, ...templates(body)});
@@ -180,27 +205,35 @@ function registerGiveaways(client, {read, save, directory}) {
   client.on(Events.InteractionCreate, async interaction => {
     if (!interaction.isButton() || !interaction.customId.startsWith("mxrp-giveaway:")) return;
     try {
+      await interaction.deferReply({flags: MessageFlags.Ephemeral});
       const entry = entries[interaction.customId.slice("mxrp-giveaway:".length)];
-      if (!entry || entry.guild !== interaction.guildId || entry.message !== interaction.message.id ||
-          entry.state !== "open" || Date.now() >= entry.until) {
-        await interaction.reply({content:"This giveaway has ended.", flags: MessageFlags.Ephemeral});
+      if (!entry || entry.guild !== interaction.guildId || entry.message !== interaction.message.id || deleting.has(entry.id)) {
+        await interaction.editReply("This giveaway is no longer available.");
+        return;
+      }
+      if (entry.state !== "open" || Date.now() >= entry.until) {
+        await interaction.editReply("This giveaway has ended.");
         return;
       }
       const id = interaction.user.id;
       const joined = entry.participants.includes(id);
       if (!joined && entry.participants.length >= 10000) {
-        await interaction.reply({content:"This giveaway has reached its entry limit.", flags: MessageFlags.Ephemeral});
+        await interaction.editReply("This giveaway has reached its entry limit.");
         return;
       }
       update({...entry, participants: joined ? entry.participants.filter(value => value !== id) : [...entry.participants,id]});
       void refreshParticipantCount(entry.id).catch(console.error);
-      await interaction.reply({content:joined ? "Your entry was withdrawn." : "Your entry was recorded.", flags: MessageFlags.Ephemeral});
-    } catch (error) { console.warn("Participation giveaway", error.code || error.name); }
+      await interaction.editReply(joined ? "Your entry was withdrawn." : "Your entry was recorded.");
+    } catch (error) {
+      console.warn("Participation giveaway", error.code || error.name);
+      if (interaction.deferred && !interaction.replied)
+        await interaction.editReply("MXRP could not confirm your entry. Please try again.").catch(() => {});
+    }
   });
   setInterval(() => {
     if (!client.isReady()) return;
     for (const entry of Object.values(entries)) {
-      if (!client.guilds.cache.has(entry.guild)) continue;
+      if (!client.guilds.cache.has(entry.guild) || deleting.has(entry.id)) continue;
       if (entry.state === "open" && entry.until <= Date.now()) void finish(entry,"drawn").catch(console.error);
       else if (entry.state === "open") void refreshParticipantCount(entry.id).catch(console.error);
       else if (needsDelivery(entry)) void publishResult(entry).catch(console.error);

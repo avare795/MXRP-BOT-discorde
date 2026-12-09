@@ -158,5 +158,8 @@
   "Modifier les messages": "Nachrichten bearbeiten",
   "Variables disponibles": "Verfügbare Platzhalter",
   "Annonce indisponible": "Ankündigung nicht verfügbar",
-  "Messages privés non remis": "Direktnachrichten nicht zugestellt"
+  "Messages privés non remis": "Direktnachrichten nicht zugestellt",
+  "Supprimer le giveaway": "Gewinnspiel löschen",
+  "Supprimer le giveaway et son message Discord ?": "Gewinnspiel und Discord-Nachricht löschen?",
+  "Giveaway supprimé.": "Gewinnspiel gelöscht."
 }
