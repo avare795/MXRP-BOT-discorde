@@ -1,3 +1,4 @@
+const {explicitMentions} = require("./message-mentions.cjs");
 const {randomBytes} = require("node:crypto");
 const {join} = require("node:path");
 const {
@@ -182,7 +183,7 @@ function registerTickets(client, {read, save, directory}) {
       : new StringSelectMenuBuilder().setCustomId(`mx-ticket:open:${id}:${revision}`)
         .setPlaceholder("Choisissez un motif")
         .addOptions(labels.map((label, index) => ({label, value: String(index)})));
-    const payload = {content: message, components: [new ActionRowBuilder().addComponents(opener)], ...quiet};
+    const payload = {content: message, components: [new ActionRowBuilder().addComponents(opener)], allowedMentions: prior ? quiet.allowedMentions : explicitMentions(message)};
     let sent;
     try {
       sent = prior ? await channel.messages.edit(prior.messageId, payload) : await channel.send(payload);

@@ -1,3 +1,4 @@
+const {explicitMentions} = require("./message-mentions.cjs");
 const {join} = require("node:path");
 const {randomUUID, randomInt, createHash} = require("node:crypto");
 const {Events, ChannelType, PermissionFlagsBits: P, MessageFlags} = require("discord.js");
@@ -17,7 +18,7 @@ function registerGiveaways(client, {read, save, directory}) {
   const button = entry => [{type: 1, components: [{
     type: 2, style: 1, label: "Enter / withdraw", custom_id: `mxrp-giveaway:${entry.id}`,
   }]}];
-  function message(entry) {
+  function message(entry, notify = false) {
     const lines = ["🎁 **Giveaway**", `Ends <t:${Math.floor(entry.until / 1000)}:R> · ${entry.count} winner(s)`];
     lines.push(`**Participants:** ${entry.participants.length}`);
     if (entry.state === "cancelled") lines.push("Giveaway cancelled.");
@@ -25,7 +26,7 @@ function registerGiveaways(client, {read, save, directory}) {
       ? "Winners · " + entry.winners.map(id => `<@${id}>`).join(", ") : "No entries.");
     lines.push("", "**Prize**", entry.prize);
     return {content: lines.join("\n"), components: entry.state === "open" ? button(entry) : [],
-      allowedMentions: {parse: []}};
+      allowedMentions: notify ? explicitMentions(entry.prize) : {parse: []}};
   }
   const list = guild => Object.values(entries).filter(entry => entry.guild === guild.id)
     .sort((a, b) => b.until - a.until).slice(0, 100).map(({participants, ...entry}) => ({
@@ -59,7 +60,7 @@ function registerGiveaways(client, {read, save, directory}) {
       content = prefix + content.slice(0, 2000 - prefix.length);
     }
     const nonce = createHash("sha256").update(entry.id + ":" + (winner || "public")).digest("hex").slice(0, 24);
-    return {content, nonce, enforceNonce: true, allowedMentions: {parse: [], users: winner ? [] : entry.winners}};
+    return {content, nonce, enforceNonce: true, allowedMentions: winner ? {parse: []} : explicitMentions(entry[key] || defaults[key], entry.winners)};
   }
   function needsDelivery(entry) {
     return entry.pending || entry.delivery?.public === "pending" ||
@@ -204,7 +205,7 @@ function registerGiveaways(client, {read, save, directory}) {
       throw fail("Choisis un salon texte où le bot peut lire et envoyer des messages.");
     const entry = {id: randomUUID(), guild: guild.id, channel: room.id, prize, count: winners,
       until, ...messages, state: "open", participants: [], winners: []};
-    const sent = await room.send(message(entry));
+    const sent = await room.send(message(entry, true));
     try { update({...entry, message: sent.id, displayedCount: 0, displayedPrize: prize}); }
     catch (error) { await sent.delete().catch(() => {}); throw error; }
     return list(guild);

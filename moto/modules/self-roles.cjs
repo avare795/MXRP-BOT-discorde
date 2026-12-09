@@ -1,3 +1,4 @@
+const {explicitMentions} = require("./message-mentions.cjs");
 const {join} = require("node:path");
 const {Events, MessageFlags, PermissionFlagsBits: P} = require("discord.js");
 
@@ -132,7 +133,7 @@ function registerSelfRoles(client, {read, save, directory, captchaEnabled = () =
     if (content.length > 2000) throw problem("Le texte et les descriptions dépassent ensemble la limite Discord de 2 000 caractères.");
     const components = [];
     for (let index = 0; index < buttons.length; index += 5) components.push({type: 1, components: buttons.slice(index, index + 5)});
-    const payload = {content, components, ...quiet};
+    const payload = {content, components, allowedMentions: previous ? quiet.allowedMentions : explicitMentions(text)};
     const message = previous ? await previous.edit(payload) : await channel.send(payload);
     panels[message.id] = {message: message.id, guild: guild.id, channel: channel.id, url: message.url,
       text, acceptance, templateKey: templateKey || prior?.templateKey || "", roles: [...ids], choices: body.choices.map(choice => ({

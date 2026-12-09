@@ -906,3 +906,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .giveaway-message-editor textarea { width: 100%; }
 
 .giveaway-prize-name { overflow-wrap: anywhere; }
+
+.editor-mentions { margin-block: .4rem; }
+.editor-mentions summary { cursor: pointer; }
+.editor-mention-fields { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .5rem; }
+.editor-mention-fields :is(input, select) { min-width: 0; width: auto; max-width: 100%; }

@@ -981,6 +981,7 @@ async function loadPublishedMessage() {
     if (input.value.trim() !== url) return;
     loadedMessage = url;
     byId("announcement-edit-text").value = result.message;
+    byId("announcement-edit-text").dispatchEvent(new Event("editor:refresh"));
     byId("announcement-edit-content").hidden = false;
     byId("announcement-edit-text").focus();
     status.textContent = "";

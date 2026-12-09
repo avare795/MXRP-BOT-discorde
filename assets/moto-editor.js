@@ -22,7 +22,89 @@
     return id => controls.get(id);
   }
 
-  function setupEditor(input, server, control) {
+  function setupMentions(input, server, insert, preview, names, onlyChannels) {
+    const details = document.createElement("details");
+    details.className = "editor-mentions";
+    details.id = input.id + "-mentions";
+    const title = document.createElement("summary");
+    title.textContent = onlyChannels ? "Mentionner un salon" : "Insérer une mention";
+    const fields = document.createElement("div");
+    fields.className = "editor-mention-fields";
+    const kind = document.createElement("select");
+    kind.setAttribute("aria-label", "Type de mention");
+    const types = [["channel", "Salon"], ["user", "Membre"], ["role", "Rôle"]];
+    for (const [value, label] of onlyChannels ? types.slice(0, 1) : types) kind.add(new Option(label, value));
+    kind.hidden = onlyChannels;
+    const search = document.createElement("input");
+    search.type = "search";
+    search.maxLength = 64;
+    search.setAttribute("aria-label", "Rechercher une mention");
+    search.placeholder = "Rechercher";
+    const results = document.createElement("select");
+    results.setAttribute("aria-label", "Résultats de la recherche");
+    const add = document.createElement("button");
+    add.type = "button";
+    add.textContent = "Insérer";
+    const status = document.createElement("p");
+    status.className = "context";
+    status.setAttribute("role", "status");
+    fields.append(kind, search, results, add);
+    details.append(title, fields, status);
+    input.after(details);
+
+    let generation = 0, timer;
+    function populate(entries, hint) {
+      results.replaceChildren(new Option(hint, ""), ...entries.map(entry => new Option(entry.name, entry.id)));
+      results.disabled = add.disabled = !entries.length;
+      if (entries.length) results.selectedIndex = 1;
+    }
+    function load(delay = 0) {
+      const current = ++generation;
+      clearTimeout(timer);
+      populate([], "Choisir");
+      const guild = server.value;
+      const query = search.value.trim();
+      if (!guild) { status.textContent = uiText("Choisissez d’abord un serveur."); return; }
+      if (kind.value === "user" && query.length < 2) {
+        status.textContent = uiText("Saisis au moins deux caractères du pseudo.");
+        return;
+      }
+      status.textContent = uiText("Chargement…");
+      timer = setTimeout(async () => {
+        const path = kind.value === "user" ? `/api/member-search?guild=${guild}&q=${encodeURIComponent(query)}`
+          : `/moto/api/annonces/${kind.value === "role" ? "roles" : "salons"}/${guild}`;
+        try {
+          const data = await request(path);
+          if (current !== generation || server.value !== guild) return;
+          const filter = query.replace(/^[@#]/, "").toLowerCase();
+          const entries = data.map(entry => ({id:entry.id, name:entry.display || entry.username || entry.name}))
+            .filter(entry => /^\d{16,22}$/.test(entry.id) && entry.name && (kind.value === "user" || entry.name.toLowerCase().includes(filter)));
+          populate(entries, "Choisir");
+          status.textContent = entries.length ? "" : uiText("Aucun résultat.");
+        } catch (error) {
+          if (current === generation) status.textContent = error.message;
+        }
+      }, delay);
+    }
+    search.addEventListener("keydown", event => { if (event.key === "Enter") event.preventDefault(); });
+    search.addEventListener("input", () => load(250));
+    kind.onchange = () => { search.value = ""; load(); };
+    details.addEventListener("toggle", () => { if (details.open) load(); });
+    server.addEventListener("change", () => {
+      if (details.open) { search.value = ""; load(); }
+    });
+    add.onclick = () => {
+      const id = results.value;
+      if (!id || input.disabled) return;
+      names.set(id, results.selectedOptions[0].textContent);
+      const prefix = {channel: "#", user: "@", role: "@&"}[kind.value];
+      insert(`<${prefix}${id}>`);
+      preview();
+    };
+  }
+
+  function setupEditor(input, server, control, onlyChannels = false) {
+    const mentionNames = new Map();
     const toolbar = control("editor-toolbar");
     const rendered = control("editor-rendered");
     const size = control("editor-size");
@@ -176,18 +258,19 @@
     const markElements = {"***": "strong", "**": "strong", "__": "u", "~~": "s", "||": "span", "`": "code", "*": "em", "_": "em"};
     function inline(target, text, depth = 0) {
       if (depth >= 4) return target.append(document.createTextNode(text));
-      const tokens = /\[(?<link>[^\]\n]+)\]\(https?:\/\/[^\s)]+\)|<(?<animation>a?):(?<emoji>\w+):(?<id>\d{16,22})>|<@(?<role>&?)(?<mentionId>\d{16,22})>|(?<everyone>@everyone\b)|(?<mark>\*\*\*|\*\*|__|~~|\|\||`|\*|_)(?<content>.+?)\k<mark>/g;
+      const tokens = /\[(?<link>[^\]\n]+)\]\(https?:\/\/[^\s)]+\)|<(?<animation>a?):(?<emoji>\w+):(?<id>\d{16,22})>|<(?<mentionPrefix>@&?|#)(?<mentionId>\d{16,22})>|(?<everyone>@everyone\b)|(?<mark>\*\*\*|\*\*|__|~~|\|\||`|\*|_)(?<content>.+?)\k<mark>/g;
       let cursor = 0;
       for (const match of text.matchAll(tokens)) {
         target.append(document.createTextNode(text.slice(cursor, match.index)));
-        const {link, animation, emoji, id, role, mentionId, everyone, mark, content} = match.groups;
+        const {link, animation, emoji, id, mentionPrefix, mentionId, everyone, mark, content} = match.groups;
         if (emoji) {
           target.append(emojiImage({id, name: emoji, animated: animation === "a"}, true));
         } else if (link || mentionId || everyone) {
           const span = document.createElement("span");
           span.className = link ? "editor-accent" : "editor-mention";
           const names = JSON.parse(input.dataset.roleMentions || "{}");
-          span.textContent = link || everyone || `@${role ? names[mentionId] || "rôle" : mentionId}`;
+          const symbol = mentionPrefix === "#" ? "#" : "@";
+          span.textContent = link || everyone || symbol + (mentionNames.get(mentionId) || names[mentionId] || mentionId);
           target.append(span);
         } else {
           const node = document.createElement(markElements[mark]);
@@ -220,6 +303,7 @@
         rendered.append(block);
       }
     }
+    setupMentions(input, server, insert, preview, mentionNames, onlyChannels);
     input.addEventListener("input", preview);
     input.addEventListener("editor:refresh", preview);
     preview();
@@ -230,10 +314,23 @@
   const roles = byId("self-role-message");
   setupEditor(ticket, configurationGuild, copyControls(ticket));
   setupEditor(roles, configurationGuild, copyControls(roles, byId("self-role-preview-text")));
-  for (const id of ["giveaway-prize", "giveaway-public-message", "giveaway-private-message"]) {
+  const editUrl = byId("announcement-edit-url");
+  const editServer = {
+    get value() {
+      return editUrl.value.match(/\/channels\/(\d{16,22})\//)?.[1] || configurationGuild.value;
+    },
+    addEventListener(name, callback) {
+      editUrl.addEventListener("input", callback);
+      configurationGuild.addEventListener(name, callback);
+    },
+  };
+  const edited = byId("announcement-edit-text");
+  setupEditor(edited, editServer, copyControls(edited));
+  for (const id of ["giveaway-prize", "giveaway-public-message", "giveaway-private-message",
+    "welcome-message", "leave-message", "model-ticket-message", "model-rules-message", "model-staff-message"]) {
     const input = byId(id);
     setupEditor(input, configurationGuild, copyControls(input));
   }
-  setupEditor(byId("announcement-text"), byId("announcement-guild"), byId);
+  setupEditor(byId("announcement-text"), byId("announcement-guild"), byId, true);
 })();
 

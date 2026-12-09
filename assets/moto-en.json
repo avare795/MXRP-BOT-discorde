@@ -162,5 +162,17 @@
   "Supprimer le giveaway": "Delete giveaway",
   "Supprimer le giveaway et son message Discord ?": "Delete the giveaway and its Discord message?",
   "Giveaway supprimé.": "Giveaway deleted.",
-  "Modifier le lot et les messages": "Edit prize and messages"
+  "Modifier le lot et les messages": "Edit prize and messages",
+  "Insérer une mention": "Insert a mention",
+  "Mentionner un salon": "Mention a channel",
+  "Type de mention": "Mention type",
+  "Rechercher une mention": "Search for a mention",
+  "Résultats de la recherche": "Search results",
+  "Saisis au moins deux caractères du pseudo.": "Enter at least two characters of the username.",
+  "Insérer": "Insert",
+  "Rechercher": "Search",
+  "Choisir": "Select",
+  "Salon": "Channel",
+  "Membre": "Member",
+  "Rôle": "Role"
 }

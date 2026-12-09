@@ -256,9 +256,9 @@ Please contact the staff in {channel} to claim it.</textarea>
               </div>
               <label>Motifs des tickets, un par ligne<textarea name="motives" rows="3"></textarea></label>
               <label>Rôles à distribuer, un par ligne<textarea name="selfRoles" rows="3"></textarea></label>
-              <label>Texte du panneau de tickets<textarea name="ticketMessage" rows="3" maxlength="1800"></textarea></label>
-              <label>Règlement<textarea name="rulesMessage" rows="4" maxlength="2000"></textarea></label>
-              <label>Guide des commandes staff<textarea name="staffMessage" rows="4" maxlength="2000"></textarea></label>
+              <div><label for="model-ticket-message">Texte du panneau de tickets</label><textarea id="model-ticket-message" name="ticketMessage" rows="3" maxlength="1800"></textarea></div>
+              <div><label for="model-rules-message">Règlement</label><textarea id="model-rules-message" name="rulesMessage" rows="4" maxlength="2000"></textarea></div>
+              <div><label for="model-staff-message">Guide des commandes staff</label><textarea id="model-staff-message" name="staffMessage" rows="4" maxlength="2000"></textarea></div>
             </div>
           </details>
           </form>
@@ -458,13 +458,13 @@ Please contact the staff in {channel} to claim it.</textarea>
           <h3>Bienvenue</h3>
           <label class="event-toggle"><input type="checkbox" name="welcome-enabled"> Envoyer un message à l’arrivée</label>
           <label>Salon d’accueil<select name="welcome-channel"></select></label>
-          <label>Message de bienvenue<textarea name="welcome-message" rows="5" maxlength="1800"></textarea></label>
+          <div><label for="welcome-message">Message de bienvenue</label><textarea id="welcome-message" name="welcome-message" rows="5" maxlength="1800"></textarea></div>
         </section>
         <section class="panel">
           <h3>Départs</h3>
           <label class="event-toggle"><input type="checkbox" name="leave-enabled"> Envoyer un message au départ</label>
           <label>Salon des départs<select name="leave-channel"></select></label>
-          <label>Message de départ<textarea name="leave-message" rows="5" maxlength="1800"></textarea></label>
+          <div><label for="leave-message">Message de départ</label><textarea id="leave-message" name="leave-message" rows="5" maxlength="1800"></textarea></div>
         </section>
         <p class="context members-wide">Variables disponibles <code>{membre}</code>, <code>{nom}</code>, <code>{serveur}</code> et <code>{total}</code>. À l’arrivée, <code>{membre}</code> mentionne la personne. Au départ, il affiche son nom.</p>
         <section class="panel members-wide arrival-roles">
@@ -764,7 +764,7 @@ Please contact the staff in {channel} to claim it.</textarea>
           <label>Lien du message Discord<input id="announcement-edit-url" type="url" required></label>
           <button type="button" class="quiet" id="announcement-edit-load">Charger le message</button>
           <div id="announcement-edit-content" hidden>
-            <label>Nouveau texte<textarea id="announcement-edit-text" rows="6" maxlength="2000"></textarea></label>
+            <div><label for="announcement-edit-text">Nouveau texte</label><textarea id="announcement-edit-text" rows="6" maxlength="2000"></textarea></div>
             <p class="context">Les images et GIF joints restent dans le message. La modification ne renvoie pas de mention.</p>
             <button class="primary" type="submit">Enregistrer sur Discord</button>
           </div>

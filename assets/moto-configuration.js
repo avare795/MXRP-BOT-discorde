@@ -443,7 +443,9 @@
       const entry = data[kind];
       select(members, `${kind}-enabled`).checked = entry.enabled;
       populate(select(members, `${kind}-channel`), "Choisir un salon", settings.channels, entry.channel);
-      select(members, `${kind}-message`).value = entry.message;
+      const message = select(members, `${kind}-message`);
+      message.value = entry.message;
+      message.dispatchEvent(new Event("editor:refresh"));
       memberRequirements(kind);
     }
   }

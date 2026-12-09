@@ -162,5 +162,17 @@
   "Supprimer le giveaway": "Gewinnspiel löschen",
   "Supprimer le giveaway et son message Discord ?": "Gewinnspiel und Discord-Nachricht löschen?",
   "Giveaway supprimé.": "Gewinnspiel gelöscht.",
-  "Modifier le lot et les messages": "Preis und Nachrichten bearbeiten"
+  "Modifier le lot et les messages": "Preis und Nachrichten bearbeiten",
+  "Insérer une mention": "Erwähnung einfügen",
+  "Mentionner un salon": "Kanal erwähnen",
+  "Type de mention": "Art der Erwähnung",
+  "Rechercher une mention": "Erwähnung suchen",
+  "Résultats de la recherche": "Suchergebnisse",
+  "Saisis au moins deux caractères du pseudo.": "Gib mindestens zwei Zeichen des Benutzernamens ein.",
+  "Insérer": "Einfügen",
+  "Rechercher": "Suchen",
+  "Choisir": "Auswählen",
+  "Salon": "Kanal",
+  "Membre": "Mitglied",
+  "Rôle": "Rolle"
 }

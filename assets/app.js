@@ -492,8 +492,9 @@ byId('duplicate').onclick = () => {
   byId('template-setup-editor').hidden = !model.setup;
   for (const key of publicationFields) {
     const value = model.setup?.[key];
-    byId('template-setup-editor').querySelector('[name=' + key + ']').value =
-      Array.isArray(value) ? value.join('\n') : value || '';
+    const input = byId('template-setup-editor').querySelector('[name=' + key + ']');
+    input.value = Array.isArray(value) ? value.join('\n') : value || '';
+    input.dispatchEvent(new Event('editor:refresh'));
   }
   showTemplateEditor();
 };
