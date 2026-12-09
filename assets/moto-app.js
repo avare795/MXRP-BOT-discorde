@@ -1172,7 +1172,6 @@ async function loadGiveaways() {
   giveawayForm.hidden = true;
   if (editedGiveaway) setGiveawayEditor();
   giveawayDate.min = localTime(Date.now());
-  giveawayDate.max = localTime(Date.now() + 30 * 86400000);
   if (!giveawayDate.value || giveawayDate.value <= giveawayDate.min) giveawayDate.value = localTime(Date.now() + 3600000);
   byId("giveaway-timezone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   renderGiveaways([]);

@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
 final class MotoEngine {
-    private static final String VERSION = "0153";
+    private static final String VERSION = "0154";
     private final Context app;
     private final android.content.SharedPreferences prefs;
     private final File home, runtime, panel;

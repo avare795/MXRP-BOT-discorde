@@ -135,9 +135,9 @@ function registerGiveaways(client, {read, save, directory}) {
     const {until, winners} = body;
     const now = Date.now();
     const messages = templates(body);
-    if (!prize || prize.length > 150 || !Number.isSafeInteger(until) || until <= now || until > now + 30 * 86400000 ||
+    if (!prize || prize.length > 150 || !Number.isSafeInteger(until) || until <= now || !Number.isFinite(new Date(until).getTime()) ||
         !Number.isInteger(winners) || winners < 1 || winners > 20 || !/^\d{16,22}$/.test(body.channel))
-      throw fail("Renseigne un lot, un salon, une date de fin dans les 30 prochains jours et jusqu’à 20 gagnants.");
+      throw fail("Renseigne un lot, un salon, une date de fin future et jusqu’à 20 gagnants.");
     if (Object.values(entries).filter(entry => entry.guild === guild.id && entry.state === "open").length >= 20)
       throw fail("Limite de 20 giveaways actifs sur ce serveur.");
     const room = await guild.channels.fetch(body.channel);
