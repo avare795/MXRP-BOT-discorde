@@ -46,7 +46,6 @@
   "Principal": "Hauptbot",
   "Actif dans le panneau": "Im Dashboard aktiv",
   "Sélectionner": "Auswählen",
-  "Les quatre emplacements sont utilisés.": "Alle vier Plätze sind belegt.",
   "Inviter sur Discord ↗": "Zu Discord einladen ↗",
   "Inviter le bot sur Discord ↗": "Bot zu Discord einladen ↗",
   "Ajouter le jeton Discord": "Discord-Token hinzufügen",
@@ -174,5 +173,6 @@
   "Choisir": "Auswählen",
   "Salon": "Kanal",
   "Membre": "Mitglied",
-  "Rôle": "Rolle"
+  "Rôle": "Rolle",
+  "Confirmer le remplacement du jeton de ce bot ?": "Den Token dieses Bots wirklich ersetzen?"
 }

@@ -318,20 +318,23 @@ Please contact the staff in {channel} to claim it.</textarea>
             <header><h3 id="bot-directory-title">Bots enregistrés</h3><span id="bot-count" class="context"></span></header>
             <ul id="managed-bots" class="managed-bots"></ul>
             <button type="button" id="open-add-bot" class="quiet" aria-controls="add-bot-settings">Ajouter un bot</button>
-            <p id="bot-limit" class="context" hidden>Les quatre emplacements sont utilisés.</p>
           </section>
           <section class="bot-detail" id="active-bot-settings" aria-labelledby="active-bot-name">
             <div class="bot-detail-header">
               <div><p class="context">Bot sélectionné</p><h3 id="active-bot-name">Bot principal</h3><p id="host-state" class="context" role="status"></p></div>
               <a id="host-invite" class="invite" hidden target="_blank" rel="noopener noreferrer">Inviter sur Discord ↗</a>
             </div>
-            <form id="bot-token" class="settings-card">
+            <button type="button" class="quiet" id="open-token-replacement" aria-controls="bot-token" hidden>Remplacer le jeton</button>
+            <form id="bot-token" class="settings-card" hidden>
               <h4 id="bot-token-title">Jeton Discord</h4>
               <label for="bot-secret">Nouveau jeton</label>
               <input id="bot-secret" name="discord-bot-token" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="off" required>
-              <button type="submit" class="primary">Vérifier et enregistrer</button>
-              <p id="bot-token-result" class="context" role="status" aria-live="polite"></p>
+              <div class="actions">
+                <button type="submit" id="bot-token-save" class="primary">Vérifier et enregistrer</button>
+                <button type="button" id="cancel-token-replacement" class="quiet" hidden>Annuler</button>
+              </div>
             </form>
+            <p id="bot-token-result" class="context" role="status" aria-live="polite"></p>
           </section>
           <section class="bot-detail" id="add-bot-settings" hidden>
             <div class="bot-detail-header"><div><h3>Ajouter un bot</h3><p class="context">Utilise le jeton d’une autre application Discord.</p></div></div>

@@ -22,6 +22,21 @@ final class BotToken {
         return token;
     }
 
+    static void requireSameBot(String verifiedId, String storedToken, String newId) {
+        String expected = verifiedId;
+        if (expected.isEmpty()) {
+            int separator = storedToken.indexOf('.');
+            if (separator > 0) {
+                try {
+                    byte[] decoded = java.util.Base64.getUrlDecoder().decode(storedToken.substring(0, separator));
+                    expected = new String(decoded, java.nio.charset.StandardCharsets.US_ASCII);
+                } catch (IllegalArgumentException ignored) {}
+            }
+        }
+        if (!expected.matches("[0-9]{16,22}") || !expected.equals(newId))
+            throw new IllegalArgumentException("Ce jeton ne correspond pas au bot enregistré. Utilise Ajouter un bot pour une autre application Discord.");
+    }
+
     private static boolean matchesClosing(char open, char close) {
         return open == close || open == '“' && close == '”';
     }

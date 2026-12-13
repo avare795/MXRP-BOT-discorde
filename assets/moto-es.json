@@ -46,7 +46,6 @@
   "Principal": "Principal",
   "Actif dans le panneau": "Activo en el panel",
   "Sélectionner": "Seleccionar",
-  "Les quatre emplacements sont utilisés.": "Los cuatro espacios están ocupados.",
   "Inviter sur Discord ↗": "Invitar en Discord ↗",
   "Inviter le bot sur Discord ↗": "Invitar al bot en Discord ↗",
   "Ajouter le jeton Discord": "Añadir el token de Discord",
@@ -175,5 +174,6 @@
   "Choisir": "Seleccionar",
   "Salon": "Canal",
   "Membre": "Miembro",
-  "Rôle": "Rol"
+  "Rôle": "Rol",
+  "Confirmer le remplacement du jeton de ce bot ?": "¿Confirmar la sustitución del token de este bot?"
 }

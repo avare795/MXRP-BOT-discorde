@@ -204,18 +204,25 @@ final class Dashboard extends NanoHTTPD {
     private Object post(String path, JSONObject body) throws Exception {
         if (path.equals("/api/bot-profiles")) {
             String secret = BotToken.fromClipboard(body.getString("token"));
-            return profiles.add(secret, bot.verifyToken(secret));
+            return profiles.add(secret, Discord.verifyToken(secret));
         }
         if (path.equals("/api/bot-token")) {
             String secret = BotToken.fromClipboard(body.getString("token"));
-            var identity = bot.verifyToken(secret);
-            String username = identity.getString("username");
-            String id = identity.getString("id");
-            profiles.checkIdentity(profile, id);
-            if (!bot.prefs.edit().putString("token", secret)
-                .putString("verifiedBotName", username).putString("verifiedBotId", id)
-                .putString("verifiedBotAvatar", Discord.imageUrl("avatars", id, identity.optString("avatar", ""))).commit())
-                throw new Discord.Error(503, "Impossible d’enregistrer le jeton sur cet appareil.");
+            var identity = Discord.verifyToken(secret);
+            String username = identity.getString("username"), id = identity.getString("id");
+            synchronized (bot.prefs) {
+                String stored = bot.prefs.getString("token", "");
+                if (!stored.isEmpty() && !stored.equals(secret)) {
+                    if (!body.optBoolean("confirmReplacement"))
+                        throw new IllegalArgumentException("Confirme le remplacement du jeton déjà enregistré.");
+                    BotToken.requireSameBot(bot.prefs.getString("verifiedBotId", ""), stored, id);
+                }
+                profiles.checkIdentity(profile, id);
+                if (!bot.prefs.edit().putString("token", secret)
+                    .putString("verifiedBotName", username).putString("verifiedBotId", id)
+                    .putString("verifiedBotAvatar", Discord.imageUrl("avatars", id, identity.optString("avatar", ""))).commit())
+                    throw new Discord.Error(503, "Impossible d’enregistrer le jeton sur cet appareil.");
+            }
             ((HostService)app).reloadProfile(profiles, profile);
             return Discord.obj("ok", true, "bot", username, "invite", Discord.invitation(id));
         }

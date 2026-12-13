@@ -44,7 +44,8 @@ function controls() {
   byId('editor').querySelectorAll('button').forEach(button => { button.disabled = pending; });
   byId('template-save').disabled = pending;
   byId('delete-template').disabled = pending;
-  byId('bot-token').querySelector('button').disabled = pending;
+  byId('bot-token-save').disabled = pending;
+  byId('cancel-token-replacement').disabled = pending;
   byId('template-confirm').disabled = pending || !deployment;
   const model = models[byId('templates').value];
   byId('apply').disabled = pending || !model || Boolean(guild() && model.setup && byId('template-moderation').disabled);
@@ -77,11 +78,35 @@ function options(id, values, placeholder, preferred = byId(id).value) {
   if (Array.from(field.options).some(option => option.value === preferred)) field.value = preferred;
 }
 
+let configuredToken = null;
+let replacingToken = false;
+function showTokenReplacement(open) {
+  replacingToken = open;
+  byId("bot-token").hidden = configuredToken && !open;
+  byId("open-token-replacement").hidden = !configuredToken || open;
+  byId("cancel-token-replacement").hidden = !open;
+  byId("bot-token-title").textContent = uiText(configuredToken ? "Remplacer le jeton" : "Enregistrer un jeton");
+  if (!open) byId("bot-secret").value = "";
+}
+byId("open-token-replacement").onclick = () => {
+  byId("bot-token-result").textContent = "";
+  showTokenReplacement(true);
+  byId("bot-secret").focus();
+};
+byId("cancel-token-replacement").onclick = () => {
+  showTokenReplacement(false);
+  byId("bot-token-result").textContent = "";
+  byId("open-token-replacement").focus();
+};
+
 async function state() {
   const info = await api('status');
   byId('status').textContent = info.discord;
   if (info.bot) byId('active-bot-name').textContent = info.bot;
-  byId('bot-token-title').textContent = info.configured ? 'Remplacer le jeton' : 'Enregistrer un jeton';
+  if (configuredToken !== Boolean(info.configured)) {
+    configuredToken = Boolean(info.configured);
+    showTokenReplacement(false);
+  }
   return info;
 }
 
@@ -325,15 +350,18 @@ function form(id, handler) {
 form('bot-token', async () => {
   const box = byId('bot-secret');
   const feedback = byId('bot-token-result');
+  if (configuredToken && (!replacingToken || !window.confirm(uiText("Confirmer le remplacement du jeton de ce bot ?")
+      + "\n" + byId("active-bot-name").textContent))) return;
   feedback.textContent = 'Vérification auprès de Discord…';
   let verified;
   try {
-    verified = await api('bot-token', { token: box.value });
+    verified = await api('bot-token', {token: box.value, confirmReplacement: configuredToken === true && replacingToken});
   } catch (error) {
     feedback.textContent = error.message;
     return;
   }
-  box.value = '';
+  configuredToken = true;
+  showTokenReplacement(false);
   const saved = 'Jeton accepté par Discord et enregistré pour ' + verified.bot + '.';
   feedback.textContent = saved;
   renderBotOverview({configured: true, connected: false, bot: verified.bot,
@@ -469,6 +497,7 @@ const nativeViews = ['models', 'moderation', 'host-settings', 'tickets', 'honeyp
 let nativeView = null;
 document.addEventListener('host:section', event => {
   nativeView = event.detail;
+  if (replacingToken && nativeView !== 'host-settings') showTokenReplacement(false);
   if (nativeViews.includes(nativeView)) run(connect);
 });
 document.addEventListener('host:authenticated', () => {

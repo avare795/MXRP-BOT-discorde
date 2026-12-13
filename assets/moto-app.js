@@ -22,6 +22,8 @@ function switchBot(id, stayInSettings = false) {
 botProfiles.onchange = () => switchBot(botProfiles.value);
 
 function showBotSettings(mode) {
+  const cancelReplacement = byId("cancel-token-replacement");
+  if (mode !== "bots" && !cancelReplacement.hidden) cancelReplacement.click();
   const guide = mode === "guide";
   const connections = mode === "connections";
   const adding = mode === "add";
@@ -52,9 +54,7 @@ async function loadBotProfiles() {
   renderContextIcon(byId("header-bot-icon"), current);
   byId("bot-profile-picker").hidden = false;
   byId("active-bot-name").textContent = current.name;
-  byId("bot-count").textContent = profiles.length + " / 4";
-  byId("open-add-bot").disabled = profiles.length >= 4;
-  byId("bot-limit").hidden = profiles.length < 4;
+  byId("bot-count").textContent = String(profiles.length);
   byId("managed-bots").replaceChildren(...profiles.map(profile => {
     const active = profile.id === chosenBot;
     const row = element("li", "");

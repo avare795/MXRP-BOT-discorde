@@ -68,7 +68,6 @@ final class BotProfiles {
         String discordId = identity.getString("id"), name = identity.getString("username");
         checkIdentity("", discordId);
         var ids = ids();
-        if (ids.size() >= 3) throw new IllegalArgumentException("Cet hôte peut gérer jusqu’à quatre bots, bot principal inclus.");
         String id;
         do { id = UUID.randomUUID().toString().substring(0, 8); } while (ids.contains(id));
         if (!prefs(id).edit().putString("token", token).putString("verifiedBotId", discordId)

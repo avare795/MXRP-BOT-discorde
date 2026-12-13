@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class Discord {
     private static final String API = "https://discord.com/api/v10";
     private static final String GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
+    private static final OkHttpClient TOKEN_VERIFIER = new OkHttpClient.Builder().callTimeout(18, TimeUnit.SECONDS).build();
     private static final MediaType JSON = MediaType.parse("application/json");
     private static final String POLICY = "MXRP • Mentions";
     private static final String WORDS = "MXRP • Mots et invitations";
@@ -102,11 +103,11 @@ final class Discord {
             return new JSONObject(response.body().string());
         }
     }
-    JSONObject verifyToken(String secret) throws IOException, JSONException {
+    static JSONObject verifyToken(String secret) throws IOException, JSONException {
         var request = new Request.Builder().url(API + "/users/@me")
             .header("Authorization", "Bot " + secret)
             .header("User-Agent", "DiscordBot (https://discord.com, MXRP-Host/0.7)").build();
-        try (var response = rest.newCall(request).execute()) {
+        try (var response = TOKEN_VERIFIER.newCall(request).execute()) {
             switch (response.code()) {
                 case 401: throw new Error(401, "Discord a refusé le jeton. Copie le jeton actuel de l’onglet Bot.");
                 case 403: throw new Error(403, "Discord refuse la vérification depuis ce réseau (403).");
@@ -116,7 +117,7 @@ final class Discord {
             }
             var user = new JSONObject(response.body().string());
             if (!user.optBoolean("bot")) throw new Error(400, "Utilise un jeton de bot Discord.");
-            return obj("id", id(user.getString("id")), "username", user.getString("username"));
+            return obj("id", id(user.getString("id")), "username", user.getString("username"), "avatar", user.optString("avatar", ""));
         } catch (Error error) { throw error; }
         catch (java.net.UnknownHostException error) {
             throw new Error(503, "L’application ne trouve pas discord.com. Vérifie la connexion Internet ou le DNS.");

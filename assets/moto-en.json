@@ -46,7 +46,6 @@
   "Principal": "Main",
   "Actif dans le panneau": "Active in the dashboard",
   "Sélectionner": "Select",
-  "Les quatre emplacements sont utilisés.": "All four slots are in use.",
   "Inviter sur Discord ↗": "Invite on Discord ↗",
   "Inviter le bot sur Discord ↗": "Invite the bot on Discord ↗",
   "Ajouter le jeton Discord": "Add Discord token",
@@ -174,5 +173,6 @@
   "Choisir": "Select",
   "Salon": "Channel",
   "Membre": "Member",
-  "Rôle": "Role"
+  "Rôle": "Role",
+  "Confirmer le remplacement du jeton de ce bot ?": "Confirm replacing this bot’s token?"
 }

@@ -98,15 +98,18 @@ public final class MainActivity extends Activity {
                 token.setError(error.getMessage());
                 return;
             }
-            var edit = prefs.edit().putBoolean("lan", lan.isChecked()).putBoolean("boot", boot.isChecked())
-                .putBoolean("stayAwake", stayAwake.isChecked()).putBoolean("running", true);
-            if (!secret.isEmpty() && !secret.equals(prefs.getString("token", "")))
-                edit.putString("token", secret).remove("verifiedBotId").remove("verifiedBotName").remove("verifiedBotAvatar");
-            edit.apply();
-            token.setText("");
-            startForegroundService(new Intent(this, HostService.class));
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
+            String stored = prefs.getString("token", "");
+            if (stored.isEmpty() || secret.isEmpty() || secret.equals(stored)) {
+                saveHostOptions(stored.isEmpty() ? secret : "");
+                return;
+            }
+            String replacement = secret;
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Remplacer le jeton enregistré ?")
+                .setMessage(prefs.getString("verifiedBotName", "Bot principal"))
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Vérifier et remplacer", (dialog, chosen) -> verifyReplacement(stored, replacement))
+                .show();
         });
         page.addView(status);
         button(page, "Ouvrir le tableau de bord", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
@@ -119,6 +122,44 @@ public final class MainActivity extends Activity {
         button(page, "Paramètres Android de l’application", () ->
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
     }
+    private void verifyReplacement(String stored, String replacement) {
+        token.setEnabled(false);
+        new Thread(() -> {
+            try {
+                var identity = Discord.verifyToken(replacement);
+                runOnUiThread(() -> {
+                    token.setEnabled(true);
+                    try {
+                        synchronized (prefs) {
+                            if (!stored.equals(prefs.getString("token", "")))
+                                throw new IllegalArgumentException("Le jeton a changé. Recommence le remplacement.");
+                            BotToken.requireSameBot(prefs.getString("verifiedBotId", ""), stored, identity.optString("id"));
+                            saveHostOptions(replacement);
+                        }
+                    } catch (IllegalArgumentException error) { token.setError(error.getMessage()); }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    token.setEnabled(true);
+                    token.setError(error instanceof Discord.Error ? error.getMessage() : "Impossible de vérifier le jeton auprès de Discord.");
+                });
+            }
+        }, "mxrp-token-verification").start();
+    }
+
+    private void saveHostOptions(String secret) {
+        var edit = prefs.edit().putBoolean("lan", lan.isChecked()).putBoolean("boot", boot.isChecked())
+            .putBoolean("stayAwake", stayAwake.isChecked()).putBoolean("running", true);
+        if (!secret.isEmpty()) edit.putString("token", secret)
+            .remove("verifiedBotId").remove("verifiedBotName").remove("verifiedBotAvatar");
+        edit.apply();
+        token.setText("");
+        token.setHint(prefs.contains("token") ? "Jeton enregistré • saisir pour remplacer" : "Jeton du bot Discord");
+        startForegroundService(new Intent(this, HostService.class));
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
+    }
+
     private void button(LinearLayout page, String label, Runnable action) {
         var b = new Button(this);
         b.setText(label);
