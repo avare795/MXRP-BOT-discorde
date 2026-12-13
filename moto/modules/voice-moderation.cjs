@@ -22,6 +22,8 @@ function registerVoiceModeration(client, {read, save, directory}) {
   let records = read(file, {});
   const processing = new Set();
   const retryAfter = new Map();
+  let sweepTimer;
+  let sweeping = false;
 
   function put(key, record) {
     const next = {...records};
@@ -29,6 +31,7 @@ function registerVoiceModeration(client, {read, save, directory}) {
     else delete next[key];
     save(file, next);
     records = next;
+    scheduleSweep();
   }
 
   async function release(guild, user, record) {
@@ -143,17 +146,28 @@ function registerVoiceModeration(client, {read, save, directory}) {
     if (after.channelId) void expire(after.guild, after.id);
   });
 
-  function start() {
-    const sweep = async () => {
-      for (const key of Object.keys(records)) {
-        const [guildId, user] = key.split(":");
-        const guild = client.guilds.cache.get(guildId);
-        if (guild?.available) await expire(guild, user);
-      }
-    };
-    void sweep();
-    setInterval(sweep, 10_000).unref();
+  function scheduleSweep(delay = 10000) {
+    if (!Object.keys(records).length) {
+      clearTimeout(sweepTimer);
+      sweepTimer = undefined;
+    } else if (!sweepTimer && !sweeping) {
+      sweepTimer = setTimeout(async () => {
+        sweepTimer = undefined;
+        sweeping = true;
+        try {
+          for (const key of Object.keys(records)) {
+            const [guildId, user] = key.split(":");
+            const guild = client.guilds.cache.get(guildId);
+            if (guild?.available) await expire(guild, user);
+          }
+        } finally {
+          sweeping = false;
+          scheduleSweep();
+        }
+      }, delay).unref();
+    }
   }
+  function start() { scheduleSweep(0); }
   return {command: command.toJSON(), start};
 }
 

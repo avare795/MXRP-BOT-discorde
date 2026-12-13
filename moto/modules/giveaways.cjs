@@ -8,12 +8,14 @@ function registerGiveaways(client, {read, save, directory}) {
   let entries = read(file, {});
   const updating = new Set();
   const deleting = new Set();
+  let timer;
   const retryAfter = new Map();
   const fail = message => Object.assign(new Error(message), {status: 400});
   const update = entry => {
     const next = {...entries, [entry.id]: entry};
     save(file, next);
     entries = next;
+    schedule();
   };
   const button = entry => [{type: 1, components: [{
     type: 2, style: 1, label: "Enter / withdraw", custom_id: `mxrp-giveaway:${entry.id}`,
@@ -88,6 +90,7 @@ function registerGiveaways(client, {read, save, directory}) {
       updating.delete(id);
       // A draw may have happened while Discord was processing the counter edit.
       if (entries[id].state !== "open") retryAfter.delete(id);
+      schedule();
     }
   }
   async function publishResult(entry) {
@@ -132,6 +135,7 @@ function registerGiveaways(client, {read, save, directory}) {
       updating.delete(entry.id);
       if (needsDelivery(entries[entry.id])) retryAfter.set(entry.id, Date.now() + 30000);
       else retryAfter.delete(entry.id);
+      schedule();
     }
   }
   async function finish(entry, state) {
@@ -168,7 +172,7 @@ function registerGiveaways(client, {read, save, directory}) {
       save(file, next);
       entries = next;
       retryAfter.delete(entry.id);
-    } finally { deleting.delete(entry.id); }
+    } finally { deleting.delete(entry.id); schedule(); }
   }
   async function configure(guild, body) {
     if (body.action !== "create") {
@@ -239,15 +243,47 @@ function registerGiveaways(client, {read, save, directory}) {
         await interaction.editReply("MXRP could not confirm your entry. Please try again.").catch(() => {});
     }
   });
-  setInterval(() => {
+  function eligible(entry) {
+    return client.guilds.cache.get(entry.guild)?.available !== false && client.guilds.cache.has(entry.guild)
+      && !deleting.has(entry.id) && !updating.has(entry.id);
+  }
+  function due(entry, now) {
+    const retry = retryAfter.get(entry.id) || now;
+    if (entry.state !== "open") return needsDelivery(entry) ? retry : Infinity;
+    const dirty = !entry.counterUnavailable &&
+      (entry.displayedCount !== entry.participants.length || entry.displayedPrize !== entry.prize);
+    return entry.until <= now ? retry : dirty ? Math.min(entry.until, retry) : entry.until;
+  }
+  function schedule() {
+    clearTimeout(timer);
     if (!client.isReady()) return;
+    const now = Date.now();
+    let next = Infinity;
     for (const entry of Object.values(entries)) {
-      if (!client.guilds.cache.has(entry.guild) || deleting.has(entry.id)) continue;
-      if (entry.state === "open" && entry.until <= Date.now()) void finish(entry,"drawn").catch(console.error);
-      else if (entry.state === "open") void refreshGiveawayMessage(entry.id).catch(console.error);
-      else if (needsDelivery(entry)) void publishResult(entry).catch(console.error);
+      if (eligible(entry)) next = Math.min(next, due(entry, now));
     }
-  }, 5000).unref();
+    if (!Number.isFinite(next)) return;
+    // Node timers cannot wait longer than a signed 32-bit millisecond interval.
+    timer = setTimeout(() => {
+      if (!client.isReady()) return;
+      const current = Date.now();
+      for (const entry of Object.values(entries)) {
+        if (!eligible(entry) || due(entry, current) > current) continue;
+        const task = entry.state !== "open" ? publishResult(entry)
+          : entry.until <= current ? finish(entry, "drawn") : refreshGiveawayMessage(entry.id);
+        void task.catch(error => {
+          retryAfter.set(entry.id, Date.now() + 30000);
+          console.error(error);
+          schedule();
+        });
+      }
+      schedule();
+    }, Math.min(2147483647, Math.max(50, next - now))).unref();
+  }
+  client.on(Events.ClientReady, schedule);
+  client.on(Events.GuildAvailable, schedule);
+  client.on(Events.ShardResume, schedule);
+  schedule();
   return {list, configure};
 }
 module.exports = {registerGiveaways};

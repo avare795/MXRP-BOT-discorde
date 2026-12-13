@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
 final class MotoEngine {
-    private static final String VERSION = "0158";
+    private static final String VERSION = "0161";
     private final Context app;
     private final android.content.SharedPreferences prefs;
     private final File home, runtime, panel;
@@ -115,7 +115,8 @@ final class MotoEngine {
                     android.util.Log.i("MXRPHost", "Liaison locale des modules Discord vérifiée");
                 } catch (Exception ignored) {}
             }
-            executor.schedule(() -> watch(started), 5, TimeUnit.SECONDS);
+            int delay = bridgeVerified || token.isEmpty() || !advancedEnabled() ? 30 : 5;
+            executor.schedule(() -> watch(started), delay, TimeUnit.SECONDS);
         }
     }
     synchronized void close() {
