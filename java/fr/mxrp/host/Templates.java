@@ -68,9 +68,14 @@ final class Templates {
         var value = spec.optJSONObject(key);
         return value == null ? new JSONObject() : value;
     }
+    private static Set<String> sortedKeys(JSONObject object) {
+        var keys = new TreeSet<String>();
+        object.keys().forEachRemaining(keys::add);
+        return keys;
+    }
     private static void validateAliases(JSONObject spec, String key, Set<String> names, boolean text) throws Exception {
         var map = aliases(spec, key);
-        for (String name : map.keySet()) {
+        for (String name : sortedKeys(map)) {
             String previous = map.getString(name);
             if (!names.contains(name) || previous.equals(name) || names.contains(previous) || previous.equalsIgnoreCase("@everyone"))
                 throw new IllegalArgumentException("Renommage ambigu : " + previous + " → " + name);
@@ -85,7 +90,7 @@ final class Templates {
             throw new IllegalArgumentException("Le rôle @everyone est réservé.");
         validateAliases(template, "roleAliases", roles, false);
         var permissions = aliases(template, "everyone");
-        for (String permission : permissions.keySet())
+        for (String permission : sortedKeys(permissions))
             if (!EVERYONE.containsKey(permission) || !(permissions.get(permission) instanceof Boolean))
                 throw new IllegalArgumentException("Permission @everyone non prise en charge.");
         var categories = template.getJSONArray("categories");
@@ -224,7 +229,7 @@ final class Templates {
         var permissions = aliases(template, "everyone");
         if (permissions.length() != 0 && everyone == null)
             throw new IllegalArgumentException("Discord n’a pas renvoyé le rôle @everyone.");
-        for (String permission : permissions.keySet()) {
+        for (String permission : sortedKeys(permissions)) {
             long flag = EVERYONE.get(permission);
             if (((oldEveryone & flag) != 0) != permissions.getBoolean(permission) && (botPermissions & flag) == 0)
                 throw new IllegalArgumentException("Le bot doit posséder la permission @everyone qu’il modifie : " + EVERYONE_LABELS.get(permission));
@@ -327,7 +332,7 @@ final class Templates {
         var fingerprint = Discord.array(guild, template, key, moderationId, publish);
         if (permissions.length() != 0) {
             var changes = new ArrayList<String>();
-            for (String permission : new TreeSet<>(permissions.keySet()))
+            for (String permission : sortedKeys(permissions))
                 changes.add(EVERYONE_LABELS.get(permission) + (permissions.getBoolean(permission) ? " : autorisé" : " : interdit"));
             rows.put(Discord.obj("name", "@everyone", "kind", "Rôle par défaut",
                 "action", oldEveryone == newEveryone ? "Réutiliser" : "Modifier", "note", String.join(" · ", changes)));
