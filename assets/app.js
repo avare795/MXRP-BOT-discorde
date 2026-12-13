@@ -239,15 +239,35 @@ function field(title, control) {
   label.append(title, control);
   return label;
 }
+function renamedEntries(value) {
+  const aliases = Object.create(null);
+  const names = lines(value).map(line => {
+    const parts = line.split('→').map(part => part.trim());
+    if (parts.length === 1) return line;
+    if (parts.length !== 2 || parts.some(part => !part)) throw new Error('Utilise ancien → nouveau pour un renommage.');
+    aliases[parts[1]] = parts[0];
+    return parts[1];
+  });
+  return {names, aliases};
+}
+const editableNames = (names, aliases = {}) => names.map(name => aliases[name] ? aliases[name] + ' → ' + name : name).join('\n');
+function showEveryonePermissions(values = {}) {
+  for (const select of byId('template-everyone').querySelectorAll('select'))
+    select.value = typeof values[select.name] === 'boolean' ? String(values[select.name]) : '';
+}
 function updateRoleChoices() {
   const list = byId('template-role-options');
-  list.replaceChildren(...lines(byId('template-roles').value).map(role => new Option(role, role)));
+  list.replaceChildren(...lines(byId('template-roles').value).map(role => role.split("→").at(-1).trim()).map(role => new Option(role, role)));
 }
 byId('template-roles').addEventListener('input', updateRoleChoices);
 
 function category(values = {}) {
   const box = document.createElement('fieldset');
-  box.dataset.previous = values.previousName || '';
+  const previous = document.createElement('input');
+  previous.name = 'previous';
+  previous.maxLength = 80;
+  previous.value = values.previousName || '';
+  previous.placeholder = values.name || 'Facultatif';
   const title = document.createElement('legend');
   title.className = 'sr-only';
   title.textContent = values.name || 'Nouvelle catégorie';
@@ -262,20 +282,24 @@ function category(values = {}) {
   role.value = values.privateRole || '';
   role.name = 'privateRole';
   role.setAttribute('list', 'template-role-options');
-  role.placeholder = 'Tout le monde';
+  role.placeholder = '@everyone';
+  const syncAccess = document.createElement('input');
+  syncAccess.type = 'checkbox';
+  syncAccess.name = 'syncAccess';
+  syncAccess.checked = values.syncAccess === true;
   const text = document.createElement('textarea');
   text.rows = 3;
-  text.value = (values.text || []).join('\n');
+  text.value = editableNames(values.text || [], values.textAliases);
   text.name = 'text';
   text.placeholder = 'discussion\nannonces';
   const voice = document.createElement('textarea');
   voice.rows = 3;
-  voice.value = (values.voice || []).join('\n');
+  voice.value = editableNames(values.voice || [], values.voiceAliases);
   voice.name = 'voice';
   voice.placeholder = 'Paddock';
   const row = document.createElement('div');
   row.className = 'template-input-grid';
-  row.append(field('Nom de la catégorie', name), field('Rôle autorisé', role));
+  row.append(field('Nom de la catégorie', name), field('Rôle autorisé', role), field('Ancien nom pour réutiliser la catégorie', previous), field('Remplacer les permissions des salons existants', syncAccess));
   const channels = document.createElement('div');
   channels.className = 'template-input-grid template-channel-grid';
   channels.append(field('Salons textuels · un par ligne', text), field('Salons vocaux · un par ligne', voice));
@@ -383,15 +407,19 @@ form('bot-token', async () => {
 });
 form('editor', async () => {
   const modelKey = byId('template-key').value.trim();
-  const categories = [...byId('categories').querySelectorAll('fieldset')].map(box => ({
-    name: box.querySelector('[name=category]').value.trim(),
-    previousName: box.dataset.previous,
-    privateRole: box.querySelector('[name=privateRole]').value.trim(),
-    text: lines(box.querySelector('[name=text]').value),
-    voice: lines(box.querySelector('[name=voice]').value)
-  }));
-  const roles = lines(byId('template-roles').value);
-  const template = { name: byId('template-name').value.trim(), roles, categories,
+  const categories = [...byId('categories').querySelectorAll('fieldset')].map(box => {
+    const name = box.querySelector('[name=category]').value.trim();
+    const previous = box.querySelector('[name=previous]');
+    const text = renamedEntries(box.querySelector('[name=text]').value);
+    const voice = renamedEntries(box.querySelector('[name=voice]').value);
+    const role = box.querySelector('[name=privateRole]').value.trim();
+    return {name, previousName: previous.value.trim() || (previous.placeholder !== name && previous.placeholder !== 'Facultatif' ? previous.placeholder : ''),
+      privateRole: role, syncAccess: box.querySelector('[name=syncAccess]').checked, text: text.names, textAliases: text.aliases, voice: voice.names, voiceAliases: voice.aliases};
+  });
+  const {names: roles, aliases: roleAliases} = renamedEntries(byId('template-roles').value);
+  const everyone = Object.fromEntries([...byId('template-everyone').querySelectorAll('select')]
+    .filter(select => select.value).map(select => [select.name, select.value === 'true']));
+  const template = { name: byId('template-name').value.trim(), roles, roleAliases, everyone, categories,
     roleColors: Object.fromEntries(roles.filter(role => Number.isInteger(editorColors[role])).map(role => [role, editorColors[role]]))
   };
   if (byId('template-setup-enabled').checked) {
@@ -513,7 +541,8 @@ byId('duplicate').onclick = () => {
   if (!model) return;
   byId('template-key').value = builtInModels.has(modelKey) ? modelKey + '-perso' : modelKey;
   byId('template-name').value = model.name;
-  byId('template-roles').value = model.roles.join('\n');
+  byId('template-roles').value = editableNames(model.roles, model.roleAliases);
+  showEveryonePermissions(model.everyone);
   byId('categories').replaceChildren();
   model.categories.forEach(category);
   editorColors = model.roleColors || {};
@@ -546,6 +575,7 @@ byId('template-new').onclick = () => {
   byId('categories').replaceChildren();
   byId('template-setup-editor').hidden = true;
   editorColors = {};
+  showEveryonePermissions();
   category();
   showTemplateEditor();
 };
@@ -559,6 +589,7 @@ byId('delete-template').onclick = () => run(async () => {
     byId('categories').replaceChildren();
     byId('template-setup-editor').hidden = true;
     editorColors = {};
+  showEveryonePermissions();
     category();
   }
   return 'Modèle supprimé du tableau de bord.';

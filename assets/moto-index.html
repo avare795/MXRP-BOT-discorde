@@ -237,6 +237,16 @@ Please contact the staff in {channel} to claim it.</textarea>
               <label>Nom du modèle <input id="template-name" maxlength="80" required placeholder="Ma team MX Bikes"></label>
               <label>Identifiant du modèle <input id="template-key" pattern="[a-z0-9-]{1,40}" required placeholder="ma-team"></label>
             </div>
+            <fieldset class="panel">
+              <legend>Permissions de base de @everyone</legend>
+              <p class="context">Ces permissions s’appliquent à tout le serveur. Les réglages propres aux salons restent prioritaires.</p>
+              <div id="template-everyone" class="template-input-grid">
+                <label>Écrire dans les salons<select name="send"><option value="">Conserver</option><option value="true">Autoriser</option><option value="false">Interdire</option></select></label>
+                <label>Joindre des fichiers<select name="attach"><option value="">Conserver</option><option value="true">Autoriser</option><option value="false">Interdire</option></select></label>
+                <label>Rejoindre les vocaux<select name="connect"><option value="">Conserver</option><option value="true">Autoriser</option><option value="false">Interdire</option></select></label>
+              </div>
+            </fieldset>
+            <p class="context">Pour renommer un rôle ou un salon existant, écris <code>ancien → nouveau</code> sur sa ligne. Les éléments retirés du modèle restent sur Discord.</p>
             <label>Rôles <small>Un rôle par ligne</small><textarea id="template-roles" rows="3" placeholder="Pilote"></textarea></label>
             <datalist id="template-role-options"></datalist>
           </section>

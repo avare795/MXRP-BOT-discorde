@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 final class Templates {
     private static final long VIEW = 1024, SEND = 2048, CHAT = VIEW | SEND | 65536, CONNECT = 1 << 20;
     private static final int MEMBERS = 1, RULES = 2, ARCHIVE = 3, WELCOME = 4, ANNOUNCEMENT = 5,
-        EQUIPMENT = 6, TICKET_PANEL = 7, VOICE_LOBBY = 8, STATISTICS = 9;
+        EQUIPMENT = 6, TICKET_PANEL = 7, VOICE_LOBBY = 8, STATISTICS = 9, SYNC_PUBLIC = 10, SYNC_PRIVATE = 11;
     private static final long THREADS = (1L << 35) | (1L << 36) | (1L << 38);
     private static final long WRITING = SEND | THREADS | (1L << 46) | (1L << 49);
     private static final int SUPPRESS_JOIN_NOTIFICATIONS = 1;
@@ -59,11 +59,35 @@ final class Templates {
             throw new IllegalArgumentException("Nom de 1 à 80 caractères, sans espaces au début ou à la fin.");
         return name;
     }
+    private static final Map<String, Long> EVERYONE = Map.of(
+        "send", 1L << 11, "attach", 1L << 15, "connect", 1L << 20);
+    private static final Map<String, String> EVERYONE_LABELS = Map.of(
+        "send", "Écrire dans les salons", "attach", "Joindre des fichiers", "connect", "Rejoindre les vocaux");
+
+    private static JSONObject aliases(JSONObject spec, String key) {
+        var value = spec.optJSONObject(key);
+        return value == null ? new JSONObject() : value;
+    }
+    private static void validateAliases(JSONObject spec, String key, Set<String> names, boolean text) throws Exception {
+        var map = aliases(spec, key);
+        for (String name : map.keySet()) {
+            String previous = map.getString(name);
+            if (!names.contains(name) || previous.equals(name) || names.contains(previous) || previous.equalsIgnoreCase("@everyone"))
+                throw new IllegalArgumentException("Renommage ambigu : " + previous + " → " + name);
+            names(Discord.array(previous), 1, text);
+        }
+    }
+
     private void validate(JSONObject template) throws Exception {
         label(template.getString("name"));
         Set<String> roles = names(template.getJSONArray("roles"), 25, false);
         if (roles.stream().anyMatch(x -> x.equalsIgnoreCase("@everyone")))
             throw new IllegalArgumentException("Le rôle @everyone est réservé.");
+        validateAliases(template, "roleAliases", roles, false);
+        var permissions = aliases(template, "everyone");
+        for (String permission : permissions.keySet())
+            if (!EVERYONE.containsKey(permission) || !(permissions.get(permission) instanceof Boolean))
+                throw new IllegalArgumentException("Permission @everyone non prise en charge.");
         var categories = template.getJSONArray("categories");
         if (categories.length() == 0 || categories.length() > 25) throw new IllegalArgumentException("Ajoute 1 à 25 catégories.");
         var used = new HashMap<String, JSONObject>();
@@ -72,7 +96,9 @@ final class Templates {
             var c = categories.getJSONObject(i);
             String name = label(c.getString("name")), role = c.optString("privateRole");
             if (used.put(name, c) != null) throw new IllegalArgumentException("Catégorie en double : " + name);
-            if (!role.isEmpty() && !roles.contains(role)) throw new IllegalArgumentException("Rôle privé absent du modèle : " + role);
+            if (!role.isEmpty() && !role.equalsIgnoreCase("@everyone") && !roles.contains(role)) throw new IllegalArgumentException("Rôle privé absent du modèle : " + role);
+            validateAliases(c, "textAliases", names(c.getJSONArray("text"), 30, true), true);
+            validateAliases(c, "voiceAliases", names(c.getJSONArray("voice"), 30, false), false);
             total += names(c.getJSONArray("text"), 30, true).size() + names(c.getJSONArray("voice"), 30, false).size();
         }
         if (total > 100) throw new IllegalArgumentException("Limite de 100 rôles et salons par modèle.");
@@ -193,10 +219,22 @@ final class Templates {
             if (moderationId.equals(meta.optString("rules_channel_id")) || moderationId.equals(meta.optString("system_channel_id")))
                 throw new IllegalArgumentException("Le salon de règlement ou d’accueil officiel ne peut pas devenir privé.");
         }
+        var everyone = byId(roleList, guild);
+        long oldEveryone = bits(everyone, "permissions"), newEveryone = oldEveryone;
+        var permissions = aliases(template, "everyone");
+        if (permissions.length() != 0 && everyone == null)
+            throw new IllegalArgumentException("Discord n’a pas renvoyé le rôle @everyone.");
+        for (String permission : permissions.keySet()) {
+            long flag = EVERYONE.get(permission);
+            if (((oldEveryone & flag) != 0) != permissions.getBoolean(permission) && (botPermissions & flag) == 0)
+                throw new IllegalArgumentException("Le bot doit posséder la permission @everyone qu’il modifie : " + EVERYONE_LABELS.get(permission));
+            newEveryone = permissions.getBoolean(permission) ? newEveryone | flag : newEveryone & ~flag;
+        }
         var steps = new ArrayList<Step>();
         var roles = new HashMap<String, String>();
         for (String name : names(template.getJSONArray("roles"), 25, false)) {
             String previous = !team ? "" : name.equals("Owner") ? "Capitaine" : name.equals(entryRole) ? "Membre MXB" : "";
+            previous = aliases(template, "roleAliases").optString(name, previous);
             var current = find(roleList, name, -1, null, previous);
             if (!previous.isEmpty() && current != null && name.equals(current.optString("name")) &&
                 find(roleList, previous, -1, null, "") != null)
@@ -216,6 +254,7 @@ final class Templates {
         for (int i = 0; i < cats.length(); i++) {
             var spec = cats.getJSONObject(i);
             String name = spec.getString("name"), role = spec.optString("privateRole");
+            if (role.equalsIgnoreCase("@everyone")) role = "";
             String roleId = role.isEmpty() ? "" : roles.getOrDefault(role, "-");
             var category = find(channelList, name, 4, null, spec.optString("previousName"));
             if (category != null && !used.add(category.getString("id")))
@@ -223,10 +262,12 @@ final class Templates {
             boolean statistics = team && name.equals(TemplateSetup.TEAM_STATS);
             boolean equipment = team && name.equals(TemplateSetup.EQUIPMENT_CATEGORY);
             boolean memberCategory = mandatory && !statistics && !equipment && role.isEmpty() && !names(spec.getJSONArray("text"), 30, true).contains(rulesName);
-            if (!memberCategory && !equipment && !statistics) checkAccess(category, guild, roleId, botId);
+            int synchronizedAccess = !spec.optBoolean("syncAccess") ? 0 : role.isEmpty() ? SYNC_PUBLIC : SYNC_PRIVATE;
+            if (!memberCategory && !equipment && !statistics && synchronizedAccess == 0) checkAccess(category, guild, roleId, botId);
             var categoryStep = new Step(name, "", role, 4, category, false);
             if (memberCategory || equipment || statistics)
                 applyAccessPlan(categoryStep, equipment ? EQUIPMENT : statistics ? STATISTICS : MEMBERS, guild, roles, entryRole, staffName, botId);
+            else if (synchronizedAccess != 0) applyAccessPlan(categoryStep, synchronizedAccess, guild, roles, entryRole, staffName, botId);
             if (statistics) categoryStep.reorder = !atTop(channelList, category);
             steps.add(categoryStep);
             for (int type : new int[]{0, 2}) {
@@ -235,6 +276,7 @@ final class Templates {
                         channel.equals(config.getString("moderationChannel")) && type == 0;
                     boolean selected = moderation != null && journal;
                     String alias = type == 0 ? channel.substring(channel.indexOf('・') + 1) : channel.replaceFirst("^[^\\p{L}\\p{N} ]+ ", "");
+                    alias = aliases(spec, type == 0 ? "textAliases" : "voiceAliases").optString(channel, alias);
                     if (selected && category != null) {
                         var conflict = find(channelList, channel, 0, category.getString("id"), "");
                         if (conflict != null && !conflict.getString("id").equals(moderationId))
@@ -266,7 +308,10 @@ final class Templates {
                         else if (channel.equals(config.getString("ticketPanel"))) access = TICKET_PANEL;
                         else if (channel.equals(TemplateSetup.VOICE_LOBBY)) access = VOICE_LOBBY;
                     }
-                    if (!selected && access == 0) checkAccess(current, guild, roleId, botId);
+                    if (!selected && access == 0) {
+                        access = synchronizedAccess;
+                        if (access == 0) checkAccess(current, guild, roleId, botId);
+                    }
                     var step = new Step(channel, name, role, type, current, selected);
                     step.move = move;
                     step.counter = counter;
@@ -280,6 +325,14 @@ final class Templates {
         if (mandatory && team) archiveLegacy(steps, channelList, used, guild, roles, staffName, botId);
         var rows = Discord.array();
         var fingerprint = Discord.array(guild, template, key, moderationId, publish);
+        if (permissions.length() != 0) {
+            var changes = new ArrayList<String>();
+            for (String permission : new TreeSet<>(permissions.keySet()))
+                changes.add(EVERYONE_LABELS.get(permission) + (permissions.getBoolean(permission) ? " : autorisé" : " : interdit"));
+            rows.put(Discord.obj("name", "@everyone", "kind", "Rôle par défaut",
+                "action", oldEveryone == newEveryone ? "Réutiliser" : "Modifier", "note", String.join(" · ", changes)));
+            fingerprint.put(String.valueOf(oldEveryone)).put(String.valueOf(newEveryone));
+        }
         for (Step step : steps) {
             long staffRights = (mandatory || standard) && step.type == -1 && step.name.equals(staffName) ?
                 Long.parseLong(TemplateSetup.STAFF) & botPermissions : 0;
@@ -289,6 +342,8 @@ final class Templates {
                 "action", step.current == null ? "Créer" : step.changes() || restyle(step, template) || staffUpgrade ? "Modifier" : "Réutiliser");
             if (staffUpgrade) row.put("note", "Compléter les droits de modération du rôle staff.");
             else if (restyle(step, template)) row.put("note", "Appliquer la couleur du modèle au rôle existant.");
+            if ((step.accessMode == SYNC_PUBLIC || step.accessMode == SYNC_PRIVATE) && step.changeAccess)
+                row.put("note", "Remplacer les permissions propres à cet élément par les accès du modèle.");
             if (step.selected) row.put("note", "Déplacer dans la modération et fermer la visibilité à @everyone.");
             if (step.accessMode == MEMBERS) row.put("note", "Accès après acceptation du règlement, avec accès staff.");
             if (step.accessMode == RULES || step.accessMode == ANNOUNCEMENT || step.accessMode == WELCOME)
@@ -438,6 +493,10 @@ final class Templates {
                 if (team) setup.configureStats(guild, roles, channels, issues);
             }
             if (standard) issues.addAll(setup.configureOperations(guild, config, channels));
+            if (oldEveryone != newEveryone) {
+                bot.rest("PATCH", root + "/roles/" + guild, Discord.obj("permissions", Long.toUnsignedString(newEveryone)));
+                modified++;
+            }
             if (!issues.isEmpty()) return Discord.obj("created", created, "modified", modified, "published", published,
                 "error", String.join(" · ", issues));
         } catch (Exception error) {
@@ -523,7 +582,8 @@ final class Templates {
         step.accessMode = mode;
         if (step.current == null) return;
         var current = step.current.optJSONArray("permission_overwrites");
-        if (mode == EQUIPMENT && (!roles.containsKey("Pilote") || !roles.containsKey("Recrue")) ||
+        if (mode == SYNC_PRIVATE && !roles.containsKey(step.role) ||
+            mode == EQUIPMENT && (!roles.containsKey("Pilote") || !roles.containsKey("Recrue")) ||
             (mode == MEMBERS || mode == TICKET_PANEL || mode == VOICE_LOBBY) && !roles.containsKey(entryRole) ||
             (mode == MEMBERS || mode == ARCHIVE || mode == RULES || mode == ANNOUNCEMENT || mode == VOICE_LOBBY || mode == TICKET_PANEL) && !roles.containsKey(staff)) {
             step.changeAccess = true;
@@ -551,6 +611,11 @@ final class Templates {
         long read = CHAT & ~SEND;
         var botWrite = overwrite(botId, 1, CHAT, 0);
         switch (mode) {
+            case SYNC_PUBLIC:
+                return Discord.array();
+            case SYNC_PRIVATE:
+                return Discord.array(overwrite(guild, 0, 0, VIEW), overwrite(roles.get(step.role), 0, CHAT | CONNECT, 0),
+                    overwrite(botId, 1, CHAT, 0));
             case WELCOME:
                 return Discord.array(overwrite(guild, 0, read, WRITING), botWrite);
             case RULES:
