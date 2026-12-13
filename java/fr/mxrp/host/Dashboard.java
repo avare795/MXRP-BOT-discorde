@@ -87,7 +87,7 @@ final class Dashboard extends NanoHTTPD {
         try {
             String selected = request.getHeaders().getOrDefault("x-mxrp-bot", BotProfiles.MAIN);
             if (BotProfiles.MAIN.equals(profile) && allowed && !BotProfiles.MAIN.equals(selected) &&
-                !path.equals("/api/bot-profiles") && !path.equals("/api/ui-preferences") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
+                !path.equals("/api/device-power") && !path.equals("/api/bot-profiles") && !path.equals("/api/ui-preferences") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
                 return profiles.api(selected).handle(request);
             JSONObject body = new JSONObject();
             if (method == Method.POST) {
@@ -182,8 +182,27 @@ final class Dashboard extends NanoHTTPD {
             "; Path=/; Max-Age=" + seconds + "; HttpOnly; Secure; SameSite=Strict");
         return response;
     }
+    private JSONObject devicePower() throws JSONException {
+        var battery = app.registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+        if (battery == null) return new JSONObject();
+        var result = new JSONObject();
+        int level = battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 0);
+        if (level >= 0 && scale > 0) result.put("level", Math.round(100.0 * level / scale));
+        if (battery.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE))
+            result.put("temperature", battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0);
+        int state = battery.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+        if (state >= 0) result.put("charge", state);
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            var power = app.getSystemService(android.os.PowerManager.class);
+            if (power != null) result.put("thermal", power.getCurrentThermalStatus());
+        }
+        return result;
+    }
+
     private Object get(String path, Map<String, String> query) throws Exception {
         switch (path) {
+            case "/api/device-power": return devicePower();
             case "/api/bot-profiles": return profiles.list();
             case "/api/status":
                 boolean configured = !bot.prefs.getString("token", "").isEmpty();

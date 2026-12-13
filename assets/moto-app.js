@@ -8,6 +8,7 @@ let section = sessionStorage.getItem("mxrp:after-bot-switch") || "home";
 sessionStorage.removeItem("mxrp:after-bot-switch");
 let serverList = [];
 let serverListRequest;
+let powerRequest;
 const botProfileKey = "mxrp:active-bot";
 const chosenBot = sessionStorage.getItem(botProfileKey) || "main";
 const botProfileHeaders = {"X-MXRP-Bot": chosenBot};
@@ -207,7 +208,7 @@ async function request(path, body) {
     const error = new Error(data.error || "MXRP Host ne répond pas.");
     error.status = response.status;
     if (response.status === 401 && !path.endsWith("/login")) {
-      byId("dashboard-shell").hidden = byId("account-controls").hidden = byId("bot-overview").hidden = true;
+      byId("dashboard-shell").hidden = byId("account-controls").hidden = byId("bot-overview").hidden = byId("device-power").hidden = true;
       login.hidden = false;
     }
     throw error;
@@ -408,6 +409,7 @@ async function refresh() {
 async function load() {
   const state = await request("/moto/api/session");
   localDashboard = state.local;
+  byId("device-power").hidden = !state.authenticated;
   byId("dashboard-shell").hidden = byId("logout").hidden = byId("account-controls").hidden =
     byId("bot-overview").hidden = !state.authenticated;
   if (!state.authenticated) byId("dashboard").hidden = true;
@@ -494,6 +496,7 @@ let extraRequest = 0;
 
 function showSection(current) {
   byId("home-view").hidden = current !== "home";
+  if (current === "home") void refreshDevicePower();
   byId("giveaways-view").hidden = current !== "giveaways";
   byId("giveaways-tab").setAttribute("aria-pressed", String(current === "giveaways"));
   byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
@@ -1226,3 +1229,20 @@ giveawayForm.onsubmit = event => {
     : {action:"create", channel:channel.value, until:new Date(until.value).getTime(),
       winners:winners.valueAsNumber, ...editable});
 };
+
+async function refreshDevicePower() {
+  if (document.hidden || byId("home-view").hidden || byId("device-power").hidden || powerRequest) return;
+  powerRequest = request("/api/device-power");
+  try {
+    const data = await powerRequest;
+    const format = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: 1});
+    byId("device-level").textContent = Number.isFinite(data.level) ? format.format(data.level) + " %" : "—";
+    byId("device-temperature").textContent = Number.isFinite(data.temperature) ? format.format(data.temperature) + " °C" : "—";
+    byId("device-charge").textContent = uiText(({2:"En charge",3:"Sur batterie",4:"Recharge en pause",5:"Charge complète"})[data.charge] || "—");
+    byId("device-thermal").textContent = uiText(["Normal","Léger","Modéré","Élevé","Critique","Urgence","Arrêt imminent"][data.thermal] || "—");
+  } catch {
+    for (const id of ["device-level","device-temperature","device-charge","device-thermal"]) byId(id).textContent = "—";
+  } finally { powerRequest = null; }
+}
+setInterval(refreshDevicePower, 30000);
+document.addEventListener("visibilitychange", refreshDevicePower);

@@ -911,3 +911,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .editor-mentions summary { cursor: pointer; }
 .editor-mention-fields { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .5rem; }
 .editor-mention-fields :is(input, select) { min-width: 0; width: auto; max-width: 100%; }
+.device-power { display: flex; flex-wrap: wrap; gap: .45rem 1.2rem; margin: -.35rem 0 .85rem; padding: .45rem .65rem; border: 1px solid var(--line); font-size: .79rem; }
+.device-power div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
+.device-power dt { color: var(--muted); }
+.device-power dd { margin: 0; font-variant-numeric: tabular-nums; }

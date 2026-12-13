@@ -174,5 +174,20 @@
   "Salon": "Kanal",
   "Membre": "Mitglied",
   "Rôle": "Rolle",
-  "Confirmer le remplacement du jeton de ce bot ?": "Den Token dieses Bots wirklich ersetzen?"
+  "Confirmer le remplacement du jeton de ce bot ?": "Den Token dieses Bots wirklich ersetzen?",
+  "Batterie": "Akku",
+  "Température batterie": "Akkutemperatur",
+  "Recharge": "Ladestatus",
+  "État thermique du téléphone": "Temperaturstatus des Telefons",
+  "En charge": "Wird geladen",
+  "Sur batterie": "Akkubetrieb",
+  "Recharge en pause": "Laden pausiert",
+  "Charge complète": "Voll geladen",
+  "Normal": "Normal",
+  "Léger": "Leicht",
+  "Modéré": "Mäßig",
+  "Élevé": "Hoch",
+  "Critique": "Kritisch",
+  "Urgence": "Notfall",
+  "Arrêt imminent": "Abschaltung unmittelbar"
 }

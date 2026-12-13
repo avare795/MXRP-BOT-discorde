@@ -174,5 +174,20 @@
   "Salon": "Channel",
   "Membre": "Member",
   "Rôle": "Role",
-  "Confirmer le remplacement du jeton de ce bot ?": "Confirm replacing this bot’s token?"
+  "Confirmer le remplacement du jeton de ce bot ?": "Confirm replacing this bot’s token?",
+  "Batterie": "Battery",
+  "Température batterie": "Battery temperature",
+  "Recharge": "Charging",
+  "État thermique du téléphone": "Phone thermal status",
+  "En charge": "Charging",
+  "Sur batterie": "On battery",
+  "Recharge en pause": "Charging paused",
+  "Charge complète": "Fully charged",
+  "Normal": "Normal",
+  "Léger": "Light",
+  "Modéré": "Moderate",
+  "Élevé": "Severe",
+  "Critique": "Critical",
+  "Urgence": "Emergency",
+  "Arrêt imminent": "Shutdown imminent"
 }
