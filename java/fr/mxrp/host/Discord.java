@@ -19,6 +19,7 @@ final class Discord {
     private static final long VIEW = 1024, CHAT = VIEW | 2048 | 65536;
     final String token;
     final SharedPreferences prefs;
+    CommandAccess commandAccess;
     private final OkHttpClient rest = new OkHttpClient.Builder().callTimeout(18, TimeUnit.SECONDS).build();
     private final OkHttpClient ws = new OkHttpClient.Builder().readTimeout(0, TimeUnit.SECONDS).build();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
@@ -148,7 +149,7 @@ final class Discord {
     static String invitation(String botId) {
         if (!botId.matches("[0-9]{16,22}")) return "";
         long permissions = 0;
-        for (int bit : new int[]{1, 2, 4, 5, 6, 7, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 23, 24, 28, 34, 38, 40})
+        for (int bit : new int[]{1, 2, 4, 5, 6, 7, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 23, 24, 28, 34, 35, 36, 38, 40, 46, 49, 51})
             permissions |= 1L << bit;
         return "https://discord.com/oauth2/authorize?client_id=" + botId + "&scope=bot%20applications.commands&integration_type=0&permissions=" + permissions;
     }
@@ -295,12 +296,21 @@ final class Discord {
         catch (Error error) { details.put("automodError", error.getMessage()); }
         return details;
     }
+    void syncCommandStaff(String guild, String staff) throws Exception { commandAccess.setStaff(guild, staff); }
+
+    private boolean commandAllowed(String guild, String actor, JSONObject member) throws Exception {
+        String root = "/guilds/" + guild;
+        String owner = ((JSONObject)rest("GET", root, null)).getString("owner_id");
+        if (actor.equals(owner)) return true;
+        var roles = (JSONArray)rest("GET", root + "/roles", null);
+        return CommandAccess.allows(guild, prefs.getString("staff:" + guild, ""), member.getJSONArray("roles"), roles);
+    }
     private JSONObject option(int type, String key, String description, boolean required) throws JSONException {
         return obj("type", type, "name", key, "description", description, "required", required);
     }
-    private void command(String guild, String app, String name, String description, String permissions, JSONArray options) throws Exception {
+    private void command(String guild, String app, String name, String description, JSONArray options) throws Exception {
         var data = obj("name", name, "description", description, "options", options);
-        if (!permissions.isEmpty()) data.put("default_member_permissions", permissions);
+        data.put("default_member_permissions", JSONObject.NULL);
         rest("POST", "/applications/" + app + "/guilds/" + guild + "/commands", data);
     }
     void installCommands(String guild) throws Exception {
@@ -308,16 +318,16 @@ final class Discord {
         if (app.isEmpty()) app = ((JSONObject)rest("GET", "/oauth2/applications/@me", null)).getString("id");
         var user = option(6, "membre", "Membre visé", true);
         var reason = option(3, "motif", "Motif inscrit dans le journal", false).put("max_length", 250);
-        command(guild, app, "mxrp-avertir", "Inscrire un avertissement au journal MXRP", "1099511627776", array(user, reason));
-        command(guild, app, "mxrp-timeout", "Mettre temporairement un membre en sourdine", "1099511627776", array(user,
+        command(guild, app, "mxrp-avertir", "Inscrire un avertissement au journal MXRP", array(user, reason));
+        command(guild, app, "mxrp-timeout", "Mettre temporairement un membre en sourdine", array(user,
             option(4, "minutes", "Durée du timeout", true).put("min_value", 1).put("max_value", 40320), reason));
-        command(guild, app, "mxrp-expulser", "Expulser un membre du serveur", "2", array(user, reason));
-        command(guild, app, "mxrp-bannir", "Bannir un membre du serveur", "4", array(user, reason));
-        command(guild, app, "mxrp-nettoyer", "Supprimer des messages récents dans le salon", "8192",
+        command(guild, app, "mxrp-expulser", "Expulser un membre du serveur", array(user, reason));
+        command(guild, app, "mxrp-bannir", "Bannir un membre du serveur", array(user, reason));
+        command(guild, app, "mxrp-nettoyer", "Supprimer des messages récents dans le salon",
             array(option(4, "nombre", "Nombre de messages", true).put("min_value", 1).put("max_value", 100)));
-        command(guild, app, "mxrp-ticket", "Ouvrir un ticket privé auprès du staff", "",
+        command(guild, app, "mxrp-ticket", "Ouvrir un ticket privé auprès du staff",
             array(option(3, "sujet", "Sujet du ticket", true).put("max_length", 200)));
-        command(guild, app, "mxrp-fermer", "Fermer le ticket et conserver sa discussion", "", array());
+        command(guild, app, "mxrp-fermer", "Fermer le ticket et conserver sa discussion", array());
     }
     private static boolean allows(long value, long permission) { return (value & (permission | 8)) != 0; }
     private void interaction(JSONObject data) {
@@ -343,22 +353,23 @@ final class Discord {
                 arguments.put(entry.getString("name"), entry.get("value"));
             }
             String name = command.getString("name");
+            if (!commandAllowed(guild, actor, member))
+                throw new IllegalArgumentException("Cette commande est réservée à Owner et au staff.");
             switch (name) {
                 case "mxrp-ticket":
                     reply = "Ticket ouvert • <#" + openTicket(guild, actor, arguments.getString("sujet")) + ">";
                     break;
                 case "mxrp-fermer":
-                    closeTicket(guild, channel, member, actor, permissions);
+                    closeTicket(guild, channel, actor);
                     reply = "Ticket fermé.";
                     break;
                 case "mxrp-nettoyer":
-                    if (!allows(permissions, 8192)) throw new IllegalArgumentException("Permission Gérer les messages requise.");
+                    if (!allows(permissions, VIEW))
+                        throw new IllegalArgumentException("Tu n’as pas accès à cette commande dans ce salon.");
                     reply = purge(guild, channel, arguments.getInt("nombre"), actor) + " message(s) supprimé(s).";
                     break;
                 default:
                     String action = name.substring("mxrp-".length());
-                    long needed = action.equals("bannir") ? 4 : action.equals("expulser") ? 2 : 1099511627776L;
-                    if (!allows(permissions, needed)) throw new IllegalArgumentException("Permission de modération requise.");
                     String target = id(arguments.getString("membre"));
                     checkHierarchy(guild, actor, target);
                     moderate(guild, action, target, arguments.optInt("minutes", 10), arguments.optString("motif"), actor);
@@ -383,11 +394,10 @@ final class Discord {
             var action = ModerationPanel.Action.from(data.getString("custom_id"));
             var member = request.getJSONObject("member");
             String actor = id(member.getJSONObject("user").getString("id"));
-            long permissions = Long.parseUnsignedLong(member.getString("permissions"));
             if (!channel.equals(prefs.getString("staff-panel-channel:" + guild, "")))
                 throw new IllegalArgumentException("Ce panneau a été remplacé. Ouvre le panneau actif de modération.");
-            if (!allows(permissions, action.permission))
-                throw new IllegalArgumentException("Tu n’as pas la permission Discord nécessaire pour cette action.");
+            if (!commandAllowed(guild, actor, member))
+                throw new IllegalArgumentException("Cette commande est réservée aux membres autorisés.");
             if (request.getInt("type") == 3) {
                 call("POST", callback, obj("type", 9, "data", ModerationPanel.modal(action)), false, "");
                 return;
@@ -403,8 +413,8 @@ final class Discord {
                 var channels = resolved == null ? null : resolved.optJSONObject("channels");
                 var selected = channels == null ? null : channels.optJSONObject(target);
                 long targetPermissions = selected == null ? 0 : Long.parseUnsignedLong(selected.optString("permissions", "0"));
-                if (!allows(targetPermissions, VIEW) || !allows(targetPermissions, 8192))
-                    throw new IllegalArgumentException("Tu dois pouvoir voir ce salon et y gérer les messages.");
+                if (!allows(targetPermissions, VIEW))
+                    throw new IllegalArgumentException("Tu dois pouvoir voir ce salon.");
                 int removed = purge(guild, target, ModerationPanel.number(fields, "nombre"), actor);
                 reply = removed + " message(s) supprimé(s).";
             } else {
@@ -432,7 +442,23 @@ final class Discord {
             String journal = id(prefs.getString("alerts:" + guild, ""));
             String content = "**" + action + "** · " + target + "\nPar <@" + actor + ">";
             if (!reason.isEmpty()) content += "\nMotif : " + reason;
-            rest("POST", "/channels/" + journal + "/messages", obj("content", content, "allowed_mentions", obj("parse", array())));
+            String path = "/channels/" + journal + "/messages";
+            var mentions = obj("parse", array());
+            var embed = obj("title", action, "description", target + "\nPar <@" + actor + ">" + (reason.isEmpty() ? "" : "\nMotif : " + reason),
+                "color", 0xb9b9b9, "timestamp", Instant.now().toString());
+            if (target.matches("<@[0-9]{16,22}>")) {
+                try {
+                    String user = target.substring(2, target.length() - 1);
+                    var profile = (JSONObject)rest("GET", "/users/" + user, null);
+                    String avatar = imageUrl("avatars", user, profile.optString("avatar"));
+                    if (!avatar.isEmpty()) embed.put("thumbnail", obj("url", avatar));
+                } catch (Exception ignored) {}
+            }
+            try { rest("POST", path, obj("embeds", array(embed), "allowed_mentions", mentions)); }
+            catch (Error error) {
+                if (error.code != 403) throw error;
+                rest("POST", path, obj("content", content, "allowed_mentions", mentions));
+            }
             return "";
         } catch (Exception error) {
             return " L’entrée figure dans le journal du tableau de bord. Le journal Discord est indisponible.";
@@ -530,7 +556,7 @@ final class Discord {
             return channel;
         }
     }
-    private void closeTicket(String guild, String channel, JSONObject member, String actor, long permissions) throws Exception {
+    private void closeTicket(String guild, String channel, String actor) throws Exception {
         synchronized (tickets) {
             String root = "/channels/" + channel;
             var info = (JSONObject)rest("GET", root, null);
@@ -541,11 +567,6 @@ final class Discord {
                 !category.equals(info.optString("parent_id")) || !match.find())
                 throw new IllegalArgumentException("Cette commande s’utilise dans un ticket ouvert.");
             String owner = match.group(1);
-            String role = prefs.getString("staff:" + guild, "");
-            boolean staff = allows(permissions, 16);
-            var roles = member.getJSONArray("roles");
-            for (int i = 0; i < roles.length(); i++) staff |= role.equals(roles.getString(i));
-            if (!staff && !owner.equals(actor)) throw new IllegalArgumentException("Seuls le staff et l’auteur peuvent fermer ce ticket.");
             rest("PUT", root + "/permissions/" + owner, obj("type", 1, "allow", "0", "deny", String.valueOf(VIEW)));
             rest("PATCH", root, obj("name", "ferme-" + owner, "topic", topic.replaceFirst("MXRP:open:", "MXRP:closed:")));
             log(guild, "fermer ticket", channel, actor, "");
@@ -572,7 +593,10 @@ final class Discord {
         if (!alerts.isEmpty() && !containsChannel(channels, id(alerts), 0))
             throw new IllegalArgumentException("Choisis un salon d’alertes textuel de ce serveur.");
         var update = prefs.edit();
-        if (input.has("staff")) update.putString("staff:" + guild, staff);
+        if (input.has("staff")) {
+            syncCommandStaff(guild, staff);
+            update.putString("staff:" + guild, staff);
+        }
         if (input.has("tickets")) update.putString("tickets:" + guild, category);
         if (input.has("alerts")) update.putString("alerts:" + guild, alerts);
         update.apply();

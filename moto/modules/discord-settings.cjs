@@ -9,7 +9,7 @@ const {sections, eachLine} = require("./discord-settings-fields.cjs");
 
 const command = new SlashCommandBuilder().setName("configurer")
   .setDescription("Ouvrir les réglages MXRP de ce serveur")
-  .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(P.ManageGuild)
+  .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(null)
   .addAttachmentOption(option => option.setName("image").setDescription("Image ou GIF pour la publication d’un message"));
 const tag = "mx-config:";
 const lifetime = 12 * 60_000;
@@ -77,7 +77,7 @@ function summary(field, value) {
   return value === "" || value == null ? "À renseigner" : selectTypes[field.type] ? "Sélectionné" : cut(value, 80);
 }
 
-async function prepareTargets(client, session) {
+async function prepareTargets(client, session, interaction, canUse) {
   const {guild, actor, draft} = session;
   const targets = new Map(draft.channels.map(id => [id, guild]));
   for (const link of eachLine(draft.extra)) {
@@ -94,7 +94,7 @@ async function prepareTargets(client, session) {
       server.members.fetch({user: actor, force: true}).catch(() => null), server.members.fetchMe()]);
     if (!channel?.isSendable() || !messageTypes.includes(channel.type) || channel.guildId !== guildId) throw note("Une destination ne correspond pas à un salon textuel ou à un fil.");
     const send = channel.isThread() ? P.SendMessagesInThreads : P.SendMessages;
-    if (!member?.permissions.has(P.ManageGuild) || !channel.permissionsFor(member)?.has([P.ViewChannel, send])) {
+    if (!member || !canUse(interaction, member, server) || !channel.permissionsFor(member)?.has([P.ViewChannel, send])) {
       throw note("Tu dois pouvoir gérer chaque serveur choisi et écrire dans les salons de destination.");
     }
     const required = [P.ViewChannel, send];
@@ -125,7 +125,7 @@ async function loadAttachment(file) {
   return {attachment: Buffer.concat(chunks), name: file.name};
 }
 
-async function publishMessage(client, session) {
+async function publishMessage(client, session, interaction, canUse) {
   const draft = session.draft;
   const content = draft.content.trim();
   const image = draft.image.trim();
@@ -134,7 +134,7 @@ async function publishMessage(client, session) {
     const url = URL.parse(image);
     if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) throw note("Indique un lien HTTP ou HTTPS valide pour l’image.");
   }
-  const destinations = await prepareTargets(client, session);
+  const destinations = await prepareTargets(client, session, interaction, canUse);
   const file = await loadAttachment(session.file);
   const successes = [];
   const failed = [];
@@ -156,7 +156,7 @@ async function publishMessage(client, session) {
     failed.length ? `Échec dans ${failed.length} salon(s) · ${failed.join(", ")}` : ""].filter(Boolean).join("\n"), 1750);
 }
 
-function registerDiscordSettings(client, directory) {
+function registerDiscordSettings(client, directory, canUse) {
   const socket = join(directory, "config.sock");
   const sessions = new Map();
   const locks = new Map();
@@ -256,8 +256,8 @@ function registerDiscordSettings(client, directory) {
     locks.set(lock, session.id);
     try {
       const member = await interaction.guild.members.fetch({user: session.actor, force: true});
-      if (!member.permissions.has(P.ManageGuild)) throw note("La permission Gérer le serveur est nécessaire.");
-      if (session.section === "message") return await home(session, interaction, await publishMessage(client, session));
+      if (!canUse(interaction, member)) throw note("Cette commande est réservée aux membres autorisés.");
+      if (session.section === "message") return await home(session, interaction, await publishMessage(client, session, interaction, canUse));
       const section = spec(session);
       const current = await bridge(socket, session.guild);
       if (JSON.stringify(section.load(current, session.entity)) !== session.original) {
@@ -283,7 +283,7 @@ function registerDiscordSettings(client, directory) {
     const [id, action, argument, revision] = interaction.customId.slice(tag.length).split(":");
     const session = sessions.get(id);
     if (!session || session.expires < Date.now() || session.guild !== interaction.guildId || session.actor !== interaction.user.id
-        || !interaction.memberPermissions?.has(P.ManageGuild)) {
+        || !canUse(interaction)) {
       return await interaction.reply({content: "Ce menu a expiré ou tu ne peux pas modifier ce serveur. Relance /configurer.", flags: MessageFlags.Ephemeral});
     }
     if (session.busy) return await interaction.reply({content: "Un réglage est déjà en cours.", flags: MessageFlags.Ephemeral});
@@ -316,7 +316,7 @@ function registerDiscordSettings(client, directory) {
       if (action === "review") {
         const remove = argument === "remove";
         if (remove ? !spec(session).remove?.(session.draft) : spec(session).readOnly || !fields(session).length) return await editor(session, interaction);
-        const channels = session.section === "message" ? (await prepareTargets(client, session)).map(channel => `#${channel.name} (${channel.guild.name})`).join(", ")
+        const channels = session.section === "message" ? (await prepareTargets(client, session, interaction, canUse)).map(channel => `#${channel.name} (${channel.guild.name})`).join(", ")
           : session.draft.channel ? `<#${session.draft.channel}>` : "";
         session.confirm = argument;
         return await update(interaction, cut([`**${spec(session).title}**`, remove ? "Confirmer le retrait ?" : "Appliquer ces réglages ?", channels,
@@ -366,8 +366,8 @@ function registerDiscordSettings(client, directory) {
       const fromCommand = interaction.isChatInputCommand() && interaction.commandName === "configurer";
       const fromPanel = interaction.isButton() && interaction.customId === "mxrp-staff-settings";
       if (fromCommand || fromPanel) {
-        if (!interaction.inGuild() || !interaction.memberPermissions?.has(P.ManageGuild)) {
-          return await interaction.reply({content: "Tu dois avoir la permission Gérer le serveur.", flags: MessageFlags.Ephemeral});
+        if (!interaction.inGuild() || !canUse(interaction)) {
+          return await interaction.reply({content: "Cette commande est réservée aux membres autorisés.", flags: MessageFlags.Ephemeral});
         }
         const now = Date.now();
         for (const [id, session] of sessions) if (session.expires < now) sessions.delete(id);

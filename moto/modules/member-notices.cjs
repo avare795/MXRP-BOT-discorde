@@ -47,9 +47,22 @@ function registerMemberNotices(client, {read, save, directory, enabled}) {
       const channel = await member.guild.channels.fetch(settings.channel);
       if (!channel?.isSendable()) return;
       const content = settings.message.replace(/\{(membre|nom|serveur|total)\}/g, (_, key) => values[key]).slice(0, 2000);
-      await channel.send({
-        content, allowedMentions: {parse: [], users: kind === "welcome" && settings.message.includes("{membre}") ? [member.id] : []},
-      });
+      const ping = kind === "welcome" && settings.message.includes("{membre}");
+      const allowedMentions = {parse: [], users: ping ? [member.id] : []};
+      const icon = member.guild.iconURL?.({size: 128});
+      if (kind === "welcome" && settings.card) {
+        try {
+          await channel.send({
+            content: ping ? `<@${member.id}>` : undefined, allowedMentions,
+            embeds: [{author: {name: member.guild.name, ...(icon ? {icon_url: icon} : {})},
+              description: content, color: 0xb9b9b9, ...(icon ? {thumbnail: {url: icon}} : {})}],
+          });
+          return;
+        } catch (error) {
+          if (error.code !== 50013 && error.status !== 403) throw error;
+        }
+      }
+      await channel.send({content, allowedMentions});
     } catch (error) {
       console.error(`Message ${kind === "welcome" ? "d’accueil" : "de départ"} en échec sur ${member.guild.id}`, error.code || error.name);
     }
@@ -110,6 +123,13 @@ function registerMemberNotices(client, {read, save, directory, enabled}) {
     await grantArrivalRoles(member);
     await pingArrival(member);
   }
+
+  client.on(Events.MessageReactionAdd, (reaction, user) => {
+    const {guildId, channelId} = reaction.message;
+    if (user.bot || !configuration[guildId]?.reactionLocks?.includes(channelId)) return;
+    void reaction.users.remove(user.id).catch(error =>
+      console.warn("Réaction de Bienvenue non retirée", guildId, error.code || error.name));
+  });
 
   if (enabled) {
     client.on(Events.GuildMemberAdd, member => {

@@ -6,7 +6,7 @@ const {
 
 const command = new SlashCommandBuilder()
   .setName("clear").setDescription("Supprimer des messages dans le salon actuel")
-  .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(P.ManageMessages)
+  .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(null)
   .addSubcommand(sub => sub.setName("salon").setDescription("Effacer les derniers messages ou vider le salon")
     .addIntegerOption(option => option.setName("nombre").setDescription("Nombre de messages à effacer (100 par défaut)").setMinValue(1).setMaxValue(1000))
     .addBooleanOption(option => option.setName("tout").setDescription("Effacer tout l’historique du salon")))
@@ -33,7 +33,7 @@ function messageId(input, guild, channel) {
   throw problem("Utilise un lien ou un identifiant de message du salon actuel.");
 }
 
-async function access(interaction) {
+async function access(interaction, canUse) {
   const guild = interaction.guild;
   const channel = interaction.channel;
   if (!guild || !channel?.messages?.fetch || typeof channel.bulkDelete !== "function") {
@@ -42,7 +42,8 @@ async function access(interaction) {
   const [member, bot] = await Promise.all([
     guild.members.fetch({user: interaction.user.id, force: true}), guild.members.fetchMe({force: true}),
   ]);
-  if (!channel.permissionsFor(member)?.has(needed)) throw problem("Tu dois pouvoir lire l’historique et gérer les messages de ce salon.");
+  if (!canUse(interaction, member)) throw problem("Cette commande est réservée aux membres autorisés.");
+  if (!channel.permissionsFor(member)?.has([P.ViewChannel, P.ReadMessageHistory])) throw problem("Tu dois pouvoir lire ce salon et son historique.");
   if (!channel.permissionsFor(bot)?.has(needed)) throw problem("MXRP doit pouvoir lire l’historique et gérer les messages de ce salon.");
   return channel;
 }
@@ -94,14 +95,14 @@ async function clean(channel, job, progress, result) {
   }
 }
 
-function registerClearMessages(client) {
+function registerClearMessages(client, canUse) {
   const requests = new Map();
   const active = new Set();
 
   async function prepare(interaction) {
     await interaction.deferReply({flags: MessageFlags.Ephemeral});
-    const channel = await access(interaction);
     const mode = interaction.options.getSubcommand();
+    const channel = await access(interaction, canUse);
     let job;
     let description;
     if (mode === "plage") {
@@ -156,7 +157,7 @@ function registerClearMessages(client) {
     const result = {removed: 0, missing: 0};
     try {
       await interaction.deferUpdate();
-      const channel = await access(interaction);
+      const channel = await access(interaction, canUse);
       await interaction.editReply({content: "Nettoyage en cours…", components: buttons(id, true)});
       let last = Date.now();
       await clean(channel, job, async () => {

@@ -61,8 +61,20 @@ function registerServerLogs(client, {read, save, directory}) {
       if (!current?.enabled || !choice?.enabled || (choice.channel || current.defaultChannel) !== destination) return;
       const target = await client.channels.fetch(destination);
       if (target?.guildId !== guildId || !target.isSendable()) return;
-      await target.send({content: [`**${title}** · <t:${timestamp}:f>`, description].filter(Boolean).join("\n").slice(0, 1950),
-        allowedMentions: {parse: []}});
+      const person = /<@(\d{16,22})>/.exec(description)?.[1];
+      const profile = person && (client.guilds?.cache.get(guildId)?.members.cache.get(person)?.user || client.users?.cache.get(person));
+      const avatar = profile?.displayAvatarURL?.({size: 128});
+      const embed = {title, description: description.slice(0, 3800) || undefined, color: 0xb9b9b9,
+        timestamp: new Date(timestamp * 1000).toISOString(),
+        ...(avatar ? {thumbnail: {url: avatar}} : {})};
+      const allowedMentions = {parse: []};
+      try {
+        await target.send({embeds: [embed], allowedMentions});
+      } catch (error) {
+        if (error.code !== 50013 && error.status !== 403) throw error;
+        await target.send({content: [`**${title}** · <t:${timestamp}:f>`, description].filter(Boolean).join("\n").slice(0, 1950),
+          allowedMentions});
+      }
     }).catch(error => {
       console.error(`Log ${kind} non envoyé sur ${guildId}`, error.code || error.name);
     }).finally(() => {

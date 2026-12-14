@@ -105,15 +105,28 @@ function registerTempVoice(client, {read, save, directory}) {
 
   async function postControls(channel) {
     const room = data.rooms[channel.id];
-    if (!room || room.panelVersion === 2 || posting.has(channel.id)) return;
+    if (!room || room.panelVersion === 3 || posting.has(channel.id)) return;
     posting.add(channel.id);
     try {
-      await channel.send({
+      let message = room.panelMessage ? await channel.messages.fetch(room.panelMessage).catch(error => {
+        if (error.code !== 10008) throw error;
+        return null;
+      }) : null;
+      if (!message && room.panelVersion === 2) {
+        const recent = await channel.messages.fetch({limit: 50});
+        message = recent.find(item => item.author.id === client.user.id && item.components
+          .some(row => row.components.some(component => component.customId?.startsWith(scope))));
+      }
+      if (!message) message = await channel.send({
         content: "Le propriétaire peut régler ce vocal et gérer l’accès des membres. Les sanctions s’appliquent uniquement ici.",
         components: controls(), ...quiet,
       });
+      if (!data.rooms[channel.id]) return;
+      data.rooms[channel.id].panelMessage = message.id;
+      persist();
+      if (!message.pinned) await message.pin("Panneau du vocal temporaire MXRP");
       if (data.rooms[channel.id]) {
-        data.rooms[channel.id].panelVersion = 2;
+        data.rooms[channel.id].panelVersion = 3;
         persist();
       }
     } finally {

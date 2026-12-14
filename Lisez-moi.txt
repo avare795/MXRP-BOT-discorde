@@ -1,4 +1,4 @@
-MXRP BOT discorde 0.16.2 — Discord
+MXRP BOT discorde 0.16.20 — Discord
 
 OUVRIR LE TABLEAU DE BORD SUR LE PC
 1. À la fin de l’installation, touche Ouvrir. Android lance alors MXRP BOT discorde et le serveur HTTPS démarre automatiquement, même si tu n’as pas encore de jeton. L’accès sur le réseau local et la reprise après redémarrage sont activés par défaut.
@@ -14,6 +14,8 @@ DÉMARRER LE BOT DEPUIS LE PC
 
 MODÈLES TEAM ET BOUTIQUE MX BIKES
 Les modèles s’appliquent à un serveur existant. Si tu veux un nouveau serveur, crée-le dans Discord, invite le bot, puis sélectionne ce serveur dans MXRP BOT discorde. Tu peux reprendre les modèles Team ou Boutique dans l’éditeur, ou créer ton modèle en renseignant rôles, catégories et salons. Un rôle de catégorie privée doit figurer dans le modèle. Les rôles créés n’accordent pas de droits de modération par défaut. Attribue les rôles aux bons membres dans Discord.
+Sur un serveur existant, utilise Mettre à jour le serveur. Les catégories existantes gardent leur nom, leur ordre et leurs permissions. Les salons personnels dans les catégories du modèle reçoivent les accès prévus pour leur catégorie et gardent leurs messages. Les permissions générales de @everyone restent en place lors de cette mise à jour.
+
 Le bouton Appliquer le modèle, à côté du choix du serveur, ouvre un aperçu sans modifier Discord. Sélectionne le salon de modération existant pour le renommer et le déplacer en gardant son identifiant et son historique. Confirme seulement après avoir vérifié la liste. Avec l’option de publication, MXRP publie le panneau de tickets, les boutons de rôles et le règlement, puis affiche leurs liens. Un nouvel aperçu permet de reprendre après une erreur. Les publications du même modèle dans le même salon sont mises à jour lors d’une relance. Avec Team, les nouveaux membres doivent accepter le règlement pour voir les salons membres. Le rôle Vérifié est donné automatiquement par le bouton. Les anciens salons de choix des rôles et de setups d’un ancien déploiement Team sont déplacés dans les archives privées du staff. Les modèles Team et Boutique configurent les vocaux temporaires, les journaux privés et l’antispam. Les liens, images et vidéos sont autorisés dans spam-pubs, où le filtre anti-flood reste actif. Active Message Content Intent et Server Members Intent dans le portail Discord pour disposer de tous les filtres et événements.
 
 OPTIONS MXRP DU MOTOROLA

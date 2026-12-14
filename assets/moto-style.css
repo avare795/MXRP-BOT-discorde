@@ -137,14 +137,8 @@ main:has(#dashboard-shell:not([hidden])) { max-width: 88rem; width: calc(100% - 
 .connections-journal li { display: grid; grid-template-columns: minmax(9rem, auto) minmax(10rem, 1fr) minmax(0, 2fr); gap: .55rem; padding: .75rem 0; overflow-wrap: anywhere; }
 .connections-journal li + li { border-top: 1px solid var(--line); }
 @media (max-width: 720px) { .connections-journal li { grid-template-columns: 1fr; gap: .22rem; } }
-.command-directory { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
-.command-directory .panel:last-child { grid-column: 1 / -1; }
-.command-directory dl { margin: .85rem 0 0; }
-.command-directory dt { color: var(--accent); overflow-wrap: anywhere; }
-.command-directory dd { margin: .3rem 0 .85rem; color: var(--muted); font-size: .9rem; line-height: 1.45; }
-.command-directory dd:last-child { margin-bottom: 0; }
 @media (max-width: 760px) {
-  .dashboard-shell, .command-directory { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-shell { grid-template-columns: minmax(0, 1fr); }
   .dashboard-sidebar { position: static; max-height: none; }
   .dashboard-menu-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; }
   .dashboard-menu-toggle[aria-expanded="false"] + #navigation { display: none; }
@@ -915,3 +909,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .device-power div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
 .device-power dt { color: var(--muted); }
 .device-power dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+
+.command-policy { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .85rem 1.5rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--surface); padding: 1.15rem 1.35rem; margin-block: 1rem; }
+.command-policy h3, .command-catalog h3, .command-ticket-note h4 { margin: 0; }
+.command-policy p, .command-ticket-note p { margin: .35rem 0 0; color: var(--muted); }
+.command-access-roles { display: flex; gap: .5rem; }
+.command-access-roles span { border: 1px solid var(--line); padding: .3rem .6rem; font-size: .85rem; }
+.command-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+.command-catalog dl { margin: .75rem 0 0; }
+.command-catalog dt { padding-top: .65rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.command-catalog dt code { display: inline-block; margin: 0 .25rem .25rem 0; }
+.command-catalog dd { margin: 0 0 .7rem; color: var(--muted); font-size: .9rem; }
+.command-ticket-note { border-top: 1px solid var(--line); padding-top: .85rem; }

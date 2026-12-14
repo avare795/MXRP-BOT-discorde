@@ -24,6 +24,7 @@ final class Dashboard extends NanoHTTPD {
         this.templates = new Templates(bot, moto);
         this.auth = auth;
         this.moto = moto;
+        bot.commandAccess = moto.commandAccess();
         this.profiles = profiles;
         this.profile = profile;
         this.announcements = new MotoAnnouncements(bot);
@@ -256,6 +257,7 @@ final class Dashboard extends NanoHTTPD {
         String guild = Discord.id(body.optString("guild"));
         switch (path) {
             case "/api/template-preview": return templates.preview(guild, body);
+            case "/api/template-recruitment": return templates.publishRecruitment(guild, body.optBoolean("english"));
             case "/api/template-apply": return templates.apply(guild, body);
             case "/api/moderate":
                 bot.moderate(guild, body.getString("action"), Discord.id(body.getString("target")),

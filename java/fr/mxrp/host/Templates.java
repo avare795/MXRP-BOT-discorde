@@ -8,9 +8,10 @@ import java.nio.charset.StandardCharsets;
 final class Templates {
     private static final long VIEW = 1024, SEND = 2048, CHAT = VIEW | SEND | 65536, CONNECT = 1 << 20;
     private static final int MEMBERS = 1, RULES = 2, ARCHIVE = 3, WELCOME = 4, ANNOUNCEMENT = 5,
-        EQUIPMENT = 6, TICKET_PANEL = 7, VOICE_LOBBY = 8, STATISTICS = 9, SYNC_PUBLIC = 10, SYNC_PRIVATE = 11;
+        EQUIPMENT = 6, TICKET_PANEL = 7, VOICE_LOBBY = 8, STATISTICS = 9, SYNC_PUBLIC = 10, SYNC_PRIVATE = 11, ROLE_PRIVATE = 12;
     private static final long THREADS = (1L << 35) | (1L << 36) | (1L << 38);
     private static final long WRITING = SEND | THREADS | (1L << 46) | (1L << 49);
+    private static final long WELCOME_DENY = WRITING | CONNECT | 64;
     private static final int SUPPRESS_JOIN_NOTIFICATIONS = 1;
     private final Discord bot;
     private final TemplateSetup setup;
@@ -174,7 +175,7 @@ final class Templates {
         final JSONObject current;
         final boolean selected;
         int accessMode;
-        boolean changeAccess, move, reorder, counter;
+        boolean changeAccess, move, reorder, counter, preserveExisting;
         Step(String name, String parent, String role, int type, JSONObject current, boolean selected) {
             this.name = name;
             this.parent = parent;
@@ -183,9 +184,23 @@ final class Templates {
             this.current = current;
             this.selected = selected;
         }
-        boolean changes() { return current == null || selected || move || reorder || changeAccess || (counter ? name.equals(current.optString("name")) : !name.equals(current.optString("name"))); }
+        boolean changes() { return !preserveExisting && (current == null || selected || move || reorder || changeAccess || (counter ? name.equals(current.optString("name")) : !name.equals(current.optString("name")))); }
     }
 
+
+    synchronized JSONObject publishRecruitment(String guild, boolean english) throws Exception {
+        var channels = (JSONArray)bot.rest("GET", "/guilds/" + guild + "/channels", null);
+        var welcome = find(channels, "📌 BIENVENUE", 4, null, "Accueil");
+        var room = find(channels, "🏁・recrutement", 0, welcome == null ? null : welcome.getString("id"), "recrutement");
+        if (room == null && welcome != null)
+            room = find(channels, "🏁・recrutement", 0, null, "recrutement");
+        var ticket = find(channels, "🎫・ouvrir-un-ticket", 0, null, "ouvrir-un-ticket");
+        if (room == null || ticket == null)
+            throw new IllegalArgumentException("Il faut un salon #recrutement et un salon #ouvrir-un-ticket sur ce serveur.");
+        var published = Discord.array();
+        setup.publishRecruitmentMessage(guild, room.getString("id"), ticket.getString("id"), english, published);
+        return published.getJSONObject(0);
+    }
 
     synchronized JSONObject preview(String guild, JSONObject input) throws Exception { return deploy(guild, input, false); }
     synchronized JSONObject apply(String guild, JSONObject input) throws Exception { return deploy(guild, input, true); }
@@ -201,21 +216,38 @@ final class Templates {
         String staffName = config == null ? "" : config.optString("staff");
         boolean mandatory = !entryRole.isEmpty();
         boolean team = teamPreset(key), standard = builtIn(key);
+        boolean updating = input.optBoolean("updateExisting");
+        boolean welcomeOnly = standard && mandatory;
+        boolean restrictDefaultRole = welcomeOnly && !updating;
         String root = "/guilds/" + guild;
         var meta = (JSONObject)bot.rest("GET", root, null);
         var roleList = (JSONArray)bot.rest("GET", root + "/roles", null);
-        var channelList = (JSONArray)bot.rest("GET", root + "/channels", null);
+        var channelList = bySnowflake((JSONArray)bot.rest("GET", root + "/channels", null));
         String botId = ((JSONObject)bot.rest("GET", "/users/@me", null)).getString("id");
         boolean publish = standard || input.optBoolean("publish", false);
-        long botPermissions = guildPermissions(root, guild, botId, meta, roleList);
+        long botRolePermissions = guildPermissions(root, botId, meta, roleList);
+        long botPermissions = botRolePermissions | bits(byId(roleList, guild), "permissions");
+        if ((botPermissions & (1L << 3)) != 0) botPermissions = -1;
         int systemFlags = meta.optInt("system_channel_flags");
         boolean disableJoin = standard && (systemFlags & SUPPRESS_JOIN_NOTIFICATIONS) == 0;
         long required = (1L << 4) | (1L << 28);
         if ((botPermissions & required) != required)
             throw new IllegalArgumentException("Le bot doit avoir Gérer les salons et Gérer les rôles pour déployer le modèle.");
+        if (standard) {
+            var missing = new ArrayList<String>();
+            if ((botPermissions & CHAT) != CHAT) missing.add("voir les salons, envoyer des messages et lire l’historique");
+            if ((botPermissions & 64) == 0) missing.add("ajouter des réactions");
+            if ((botPermissions & CONNECT) == 0) missing.add("se connecter aux vocaux");
+            if ((botPermissions & THREADS) != THREADS) missing.add("créer des fils publics et privés et y envoyer des messages");
+            if ((botPermissions & (1L << 46)) == 0) missing.add("envoyer des messages vocaux");
+            if ((botPermissions & (1L << 49)) == 0) missing.add("créer des sondages");
+            if (!missing.isEmpty())
+                throw new IllegalArgumentException("Permissions manquantes pour le modèle : " + String.join(" · ", missing) +
+                    ". Ouvre « Inviter le bot sur Discord » pour lui accorder les droits à jour sur ce serveur, puis relance l’aperçu.");
+        }
         if (publish && config == null) throw new IllegalArgumentException("Ce modèle ne contient aucun panneau à publier.");
         JSONObject moderation = null;
-        String moderationId = input.optString("moderation");
+        String moderationId = updating ? "" : input.optString("moderation");
         if (!moderationId.isEmpty()) {
             Discord.id(moderationId);
             moderation = byId(channelList, moderationId);
@@ -226,14 +258,19 @@ final class Templates {
         }
         var everyone = byId(roleList, guild);
         long oldEveryone = bits(everyone, "permissions"), newEveryone = oldEveryone;
-        var permissions = aliases(template, "everyone");
-        if (permissions.length() != 0 && everyone == null)
+        var permissions = updating ? new JSONObject() : aliases(template, "everyone");
+        if ((restrictDefaultRole || permissions.length() != 0) && everyone == null)
             throw new IllegalArgumentException("Discord n’a pas renvoyé le rôle @everyone.");
         for (String permission : sortedKeys(permissions)) {
             long flag = EVERYONE.get(permission);
             if (((oldEveryone & flag) != 0) != permissions.getBoolean(permission) && (botPermissions & flag) == 0)
                 throw new IllegalArgumentException("Le bot doit posséder la permission @everyone qu’il modifie : " + EVERYONE_LABELS.get(permission));
             newEveryone = permissions.getBoolean(permission) ? newEveryone | flag : newEveryone & ~flag;
+        }
+        if (restrictDefaultRole) {
+            if ((oldEveryone & VIEW) != 0 && (botRolePermissions & VIEW) == 0)
+                throw new IllegalArgumentException("Accorde Voir les salons au rôle du bot avant de fermer l’accès à @everyone.");
+            newEveryone &= ~VIEW;
         }
         var steps = new ArrayList<Step>();
         var roles = new HashMap<String, String>();
@@ -255,6 +292,7 @@ final class Templates {
         if (standard) steps.get(0).reorder = !above(steps.get(0).current, steps.get(1).current);
         var formerPilots = team ? find(channelList, "🏁 ESPACE PILOTES", 4, null, "Équipe") : null;
         var used = new HashSet<String>();
+        String welcomeCategoryId = "";
         var cats = template.getJSONArray("categories");
         for (int i = 0; i < cats.length(); i++) {
             var spec = cats.getJSONObject(i);
@@ -266,14 +304,19 @@ final class Templates {
                 throw new IllegalArgumentException("Deux catégories désignent le même élément Discord.");
             boolean statistics = team && name.equals(TemplateSetup.TEAM_STATS);
             boolean equipment = team && name.equals(TemplateSetup.EQUIPMENT_CATEGORY);
-            boolean memberCategory = mandatory && !statistics && !equipment && role.isEmpty() && !names(spec.getJSONArray("text"), 30, true).contains(rulesName);
-            int synchronizedAccess = !spec.optBoolean("syncAccess") ? 0 : role.isEmpty() ? SYNC_PUBLIC : SYNC_PRIVATE;
-            if (!memberCategory && !equipment && !statistics && synchronizedAccess == 0) checkAccess(category, guild, roleId, botId);
+            boolean hasRules = names(spec.getJSONArray("text"), 30, true).contains(rulesName);
+            boolean welcome = welcomeOnly && hasRules;
+            if (welcome && category != null) welcomeCategoryId = category.getString("id");
+            boolean memberCategory = mandatory && !statistics && !equipment && role.isEmpty() && !hasRules;
+            int synchronizedAccess = standard && !role.isEmpty() ? ROLE_PRIVATE :
+                !spec.optBoolean("syncAccess") ? 0 : role.isEmpty() ? SYNC_PUBLIC : SYNC_PRIVATE;
+            if (!updating && !welcome && !memberCategory && !equipment && !statistics && synchronizedAccess == 0) checkAccess(category, guild, roleId, botId);
             var categoryStep = new Step(name, "", role, 4, category, false);
-            if (memberCategory || equipment || statistics)
+            if (welcome) applyAccessPlan(categoryStep, ANNOUNCEMENT, guild, roles, entryRole, staffName, botId);
+            else if (memberCategory || equipment || statistics)
                 applyAccessPlan(categoryStep, equipment ? EQUIPMENT : statistics ? STATISTICS : MEMBERS, guild, roles, entryRole, staffName, botId);
             else if (synchronizedAccess != 0) applyAccessPlan(categoryStep, synchronizedAccess, guild, roles, entryRole, staffName, botId);
-            if (statistics) categoryStep.reorder = !atTop(channelList, category);
+            if (statistics && !updating) categoryStep.reorder = !atTop(channelList, category);
             steps.add(categoryStep);
             for (int type : new int[]{0, 2}) {
                 for (String channel : names(spec.getJSONArray(type == 0 ? "text" : "voice"), 30, type == 0)) {
@@ -308,14 +351,14 @@ final class Templates {
                     if (standard) {
                         if (equipment) access = EQUIPMENT;
                         else if (counter) access = STATISTICS;
-                        else if (channel.equals(TemplateSetup.TEAM_NEW)) access = WELCOME;
-                        else if (channel.equals("📣・annonces") || channel.equals("🏁・recrutement") || channel.equals(TemplateSetup.RESULTS)) access = ANNOUNCEMENT;
+                        else if (welcome && channel.equals(TemplateSetup.TEAM_NEW)) access = WELCOME;
+                        else if (welcome && access != RULES) access = ANNOUNCEMENT;
                         else if (channel.equals(config.getString("ticketPanel"))) access = TICKET_PANEL;
                         else if (channel.equals(TemplateSetup.VOICE_LOBBY)) access = VOICE_LOBBY;
                     }
-                    if (!selected && access == 0) {
+                    if (access == 0) {
                         access = synchronizedAccess;
-                        if (access == 0) checkAccess(current, guild, roleId, botId);
+                        if (!selected && !updating && access == 0) checkAccess(current, guild, roleId, botId);
                     }
                     var step = new Step(channel, name, role, type, current, selected);
                     step.move = move;
@@ -327,11 +370,28 @@ final class Templates {
                 }
             }
         }
-        if (mandatory && team) archiveLegacy(steps, channelList, used, guild, roles, staffName, botId);
+        if (!updating && mandatory && team) archiveLegacy(steps, channelList, used, guild, roles, staffName, botId);
         var rows = Discord.array();
-        var fingerprint = Discord.array(guild, template, key, moderationId, publish);
-        if (permissions.length() != 0) {
+        var fingerprint = Discord.array(guild, template, key, moderationId, publish, updating);
+        var personalRows = new HashMap<String, JSONObject>();
+        if (updating) {
+            for (int i = 0; i < channelList.length(); i++) {
+                var channel = channelList.getJSONObject(i);
+                if (used.contains(channel.getString("id"))) continue;
+                String parentId = channel.optString("parent_id");
+                var parent = byId(channelList, parentId);
+                var row = Discord.obj("name", channel.getString("name"), "kind", channel.optInt("type") == 4 ? "Catégorie personnelle" : "Salon personnel",
+                    "action", "Conserver", "parent", parent == null ? "" : parent.getString("name"));
+                rows.put(row);
+                personalRows.put(channel.getString("id"), row);
+                fingerprint.put(Discord.array(channel.getString("id"), parentId, channel.getString("name")));
+            }
+            for (Step step : steps)
+                step.preserveExisting = (step.type == 4 || step.counter) && step.current != null;
+        }
+        if (restrictDefaultRole || permissions.length() != 0) {
             var changes = new ArrayList<String>();
+            if (restrictDefaultRole) changes.add("Visibilité limitée à Bienvenue et aux statistiques avant validation du règlement");
             for (String permission : sortedKeys(permissions))
                 changes.add(EVERYONE_LABELS.get(permission) + (permissions.getBoolean(permission) ? " : autorisé" : " : interdit"));
             rows.put(Discord.obj("name", "@everyone", "kind", "Rôle par défaut",
@@ -349,10 +409,12 @@ final class Templates {
             else if (restyle(step, template)) row.put("note", "Appliquer la couleur du modèle au rôle existant.");
             if ((step.accessMode == SYNC_PUBLIC || step.accessMode == SYNC_PRIVATE) && step.changeAccess)
                 row.put("note", "Remplacer les permissions propres à cet élément par les accès du modèle.");
-            if (step.selected) row.put("note", "Déplacer dans la modération et fermer la visibilité à @everyone.");
+            if (step.accessMode == ROLE_PRIVATE)
+                row.put("note", "Visibilité réservée au rôle « " + step.role + " », à Owner et au bot.");
+            if (step.selected) row.put("note", "Déplacer dans la modération et réserver l’accès au staff, à Owner et au bot.");
             if (step.accessMode == MEMBERS) row.put("note", "Accès après acceptation du règlement, avec accès staff.");
             if (step.accessMode == RULES || step.accessMode == ANNOUNCEMENT || step.accessMode == WELCOME)
-                row.put("note", "Lecture pour les membres et fils désactivés.");
+                row.put("note", "Lecture seule et connexion vocale bloquée pour les membres.");
             if (step.accessMode == EQUIPMENT) row.put("note", "Accès réservé à Pilote et Recrue.");
             if (step.accessMode == TICKET_PANEL) row.put("note", "Ouverture par le panneau. Le salon est en lecture seule.");
             if (step.accessMode == VOICE_LOBBY) row.put("note", "Connexion au vocal autorisée, chat du salon d’entrée fermé.");
@@ -360,16 +422,102 @@ final class Templates {
             if (step.move) row.put("note", "Déplacer depuis Espace pilotes vers " + step.parent + " en gardant les messages.");
             if (step.reorder) row.put("note", step.type == 4 ? "Placer tout en haut du serveur." : "Placer Owner au-dessus de Staff MXB.");
             if (step.counter) row.put("note", "Compteur vocal mis à jour automatiquement, sans connexion vocale.");
-            if (step.current != null) row.put("before", step.current.getString("name"));
+            if (step.preserveExisting) row.put("name", step.counter ? step.name : step.current.getString("name")).put("access", "")
+                .put("action", "Conserver").put("note", step.counter ? "Compteur existant conservé." : "Nom, position et permissions de la catégorie conservés.");
+            if (step.current != null && !step.counter) row.put("before", step.current.getString("name"));
             rows.put(row);
             fingerprint.put(step.current == null ? row : Discord.array(row, step.current.getString("id"),
                 step.current.optString("parent_id"), step.current.optString("permissions"),
-                step.current.optString("position"), step.current.optString("color"), step.current.optJSONObject("colors"),
-                step.current.optJSONArray("permission_overwrites")));
+                updating && step.type != -1 ? "" : step.current.optString("position"), step.current.optString("color"), step.current.optJSONObject("colors"),
+                bySnowflake(step.current.optJSONArray("permission_overwrites"))));
+        }
+        var publicOverrides = new LinkedHashMap<String, JSONObject>();
+        if (restrictDefaultRole) {
+            var managedAccess = new HashSet<String>();
+            for (Step step : steps)
+                if (step.current != null && (step.accessMode != 0 || step.selected))
+                    managedAccess.add(step.current.getString("id"));
+            for (int i = 0; i < channelList.length(); i++) {
+                var channel = channelList.getJSONObject(i);
+                String id = channel.getString("id");
+                if (managedAccess.contains(id) || id.equals(welcomeCategoryId) ||
+                    (!welcomeCategoryId.isEmpty() && welcomeCategoryId.equals(channel.optString("parent_id")))) continue;
+                var rule = byId(channel.optJSONArray("permission_overwrites"), guild);
+                long allow = bits(rule, "allow"), deny = bits(rule, "deny");
+                if ((allow & VIEW) == 0) continue;
+                publicOverrides.put(id, Discord.obj("type", 0, "allow", String.valueOf(allow & ~VIEW), "deny", String.valueOf(deny | VIEW)));
+                var row = Discord.obj("name", channel.getString("name"), "kind", "Accès", "action", "Modifier",
+                    "note", "Retirer la visibilité publique hors de Bienvenue. Les accès des autres rôles sont conservés.");
+                rows.put(row);
+                fingerprint.put(Discord.array(id, rule, row));
+            }
+        }
+        var welcomeLocks = new LinkedHashMap<String, JSONObject>();
+        if (welcomeOnly && !welcomeCategoryId.isEmpty()) {
+            for (int i = 0; i < channelList.length(); i++) {
+                var channel = channelList.getJSONObject(i);
+                String id = channel.getString("id");
+                boolean personalChild = !used.contains(id) && welcomeCategoryId.equals(channel.optString("parent_id"));
+                if (!personalChild) continue;
+                var rules = channel.optJSONArray("permission_overwrites");
+                var everyoneRule = byId(rules, guild);
+                boolean changed = (bits(everyoneRule, "deny") & WELCOME_DENY) != WELCOME_DENY;
+                var updated = Discord.array(overwrite(guild, 0, bits(everyoneRule, "allow") & ~WELCOME_DENY,
+                    bits(everyoneRule, "deny") | WELCOME_DENY));
+                for (int j = 0; rules != null && j < rules.length(); j++) {
+                    var rule = rules.getJSONObject(j);
+                    String target = rule.getString("id");
+                    if (target.equals(guild)) continue;
+                    long allow = bits(rule, "allow");
+                    if (!target.equals(roles.get(staffName)) && !target.equals(botId) && (allow & WELCOME_DENY) != 0) {
+                        changed = true;
+                        updated.put(overwrite(target, rule.getInt("type"), allow & ~WELCOME_DENY, bits(rule, "deny")));
+                    } else updated.put(rule);
+                }
+                if (!changed) continue;
+                welcomeLocks.put(id, Discord.obj("permission_overwrites", updated));
+                var row = personalRows.get(id);
+                if (row == null) {
+                    row = Discord.obj("name", channel.getString("name"), "kind", "Salon personnel de Bienvenue");
+                    rows.put(row);
+                }
+                row.put("action", "Modifier").put("note", "Bloquer uniquement l’écriture et la connexion vocale.");
+                fingerprint.put(Discord.array(id, bySnowflake(rules), row));
+            }
+        }
+        var personalAccess = new LinkedHashMap<String, Step>();
+        if (standard || updating) {
+            var categoryPolicies = new HashMap<String, Step>();
+            for (Step step : steps) {
+                if (step.type != 4 || step.current == null || step.current.getString("id").equals(welcomeCategoryId)) continue;
+                if (config != null && (step.name.equals(config.getString("ticketCategory")) ||
+                    step.name.equals(config.getString("ticketArchive")))) continue;
+                if (step.accessMode == ROLE_PRIVATE || step.accessMode == EQUIPMENT || (updating && step.accessMode != 0))
+                    categoryPolicies.put(step.current.getString("id"), step);
+            }
+            for (int i = 0; i < channelList.length(); i++) {
+                var channel = channelList.getJSONObject(i);
+                String id = channel.getString("id");
+                var parent = categoryPolicies.get(channel.optString("parent_id"));
+                if (parent == null || used.contains(id)) continue;
+                var step = new Step(channel.getString("name"), parent.name, parent.role, channel.optInt("type"), channel, false);
+                applyAccessPlan(step, parent.accessMode, guild, roles, entryRole, staffName, botId);
+                if (!step.changeAccess) continue;
+                personalAccess.put(id, step);
+                var row = personalRows.get(id);
+                if (row == null) {
+                    row = Discord.obj("name", step.name, "parent", step.parent, "kind", "Salon personnel");
+                    rows.put(row);
+                }
+                row.put("action", "Modifier").put("note", "Appliquer les accès prévus pour cette catégorie. Le salon reste en place.");
+                fingerprint.put(Discord.array(id, bySnowflake(channel.optJSONArray("permission_overwrites")), row));
+            }
         }
         TemplateSetup.describe(config, rows, publish);
         if (standard) rows.put(Discord.obj("kind", "Publication", "action", "Publier ou mettre à jour",
             "name", TemplateSetup.CONFIG_PANEL, "note", "Bouton privé de configuration du bot."));
+        if (team) rows.put(Discord.obj("kind", "Publication", "action", "Publier ou mettre à jour",
+            "name", "Recrutement", "note", "Indiquer le salon où ouvrir un ticket de recrutement."));
         if (standard) TemplateSetup.describeOperations(rows, !team);
         if (standard) {
             rows.put(Discord.obj("kind", "Réglage", "action", "Configurer", "name", TemplateSetup.TEAM_NEW,
@@ -377,7 +525,7 @@ final class Templates {
             if (disableJoin) rows.put(Discord.obj("kind", "Réglage", "action", "Désactiver", "name", "Messages d’arrivée de Discord"));
             fingerprint.put(systemFlags);
         }
-        String signature = digest(fingerprint.toString());
+        String signature = digest(canonicalJson(fingerprint).toString());
         if (!apply) {
             var result = Discord.obj("signature", signature, "guild", meta.getString("name"), "model", template.getString("name"), "changes", rows);
             if (publish || mandatory) {
@@ -396,16 +544,33 @@ final class Templates {
         }
         if (!signature.equals(input.optString("signature")))
             throw new IllegalArgumentException("Le serveur ou les choix ont changé. Ouvre un nouvel aperçu avant de valider.");
-        if (publish || mandatory) setup.check(guild);
+        if (!updating && (publish || mandatory)) setup.check(guild);
 
         var categories = new HashMap<String, JSONObject>();
         var channels = new HashMap<String, String>();
         var published = Discord.array();
         var deferred = new LinkedHashMap<String, JSONObject>();
         int created = 0, modified = 0;
+        var issues = new ArrayList<String>();
+        String welcomeStatus = "";
+        String operation = "Préparer le déploiement";
         try {
+            boolean recruitmentPublished = false;
+            if (updating && team) {
+                try {
+                    published.put(publishRecruitment(guild, key.equals("team-en")));
+                    recruitmentPublished = true;
+                } catch (IllegalArgumentException | Discord.Error unavailable) {
+                    // A missing model channel can be created by the update before publishing.
+                }
+            }
+            if (updating && (publish || mandatory)) {
+                operation = "Vérifier la disponibilité des modules MXRP";
+                setup.check(guild);
+            }
             for (Step step : steps) {
                 var current = step.current;
+                operation = (current == null ? "Créer" : "Mettre à jour") + " « " + step.name + " »";
                 var body = Discord.obj("name", step.counter ? current != null && !step.name.equals(current.optString("name")) ? current.getString("name") : step.name + " · 0" : step.name);
                 if (step.type == -1) {
                     if (current == null) {
@@ -436,7 +601,14 @@ final class Templates {
                     roles.put(step.name, current.getString("id"));
                     continue;
                 }
-                if (standard && step.type == 4 && categories.isEmpty() && placeOwner(root, roles, staffName)) modified++;
+                if (standard && step.type == 4 && categories.isEmpty()) {
+                    try {
+                        if (placeOwner(root, roles, staffName)) modified++;
+                    } catch (Discord.Error error) {
+                        if (error.code != 403) throw error;
+                        issues.add("Ordre des rôles : place le rôle du bot au-dessus de Owner et du staff dans Discord.");
+                    } catch (IllegalArgumentException error) { issues.add(error.getMessage()); }
+                }
                 if (current == null) {
                     body.put("type", step.type);
                     if (step.type == 4 && !step.role.isEmpty()) body.put("permission_overwrites",
@@ -452,20 +624,38 @@ final class Templates {
                     if (step.accessMode == WELCOME) body.put("topic", TemplateSetup.WELCOME_TOPIC);
                     if (step.accessMode != 0) body.put("permission_overwrites",
                         accessRules(step, guild, roles, entryRole, staffName, botId));
-                    current = (JSONObject)bot.rest("POST", root + "/channels", body);
-                    created++;
+                    try {
+                        current = (JSONObject)bot.rest("POST", root + "/channels", body);
+                        created++;
+                    } catch (Discord.Error error) {
+                        if (error.code != 403 || step.accessMode != WELCOME) throw error;
+                        // Inherit the read-only welcome category first, then apply the channel's own permissions.
+                        var parent = categories.get(step.parent);
+                        var rules = parent.optJSONArray("permission_overwrites");
+                        var everyoneRule = byId(rules, guild);
+                        if ((bits(everyoneRule, "deny") & WELCOME_DENY) != WELCOME_DENY) throw error;
+                        var desired = body.getJSONArray("permission_overwrites");
+                        body.remove("permission_overwrites");
+                        current = (JSONObject)bot.rest("POST", root + "/channels", body);
+                        created++;
+                        deferred.put(current.getString("id"), Discord.obj("name", step.name, "permission_overwrites", desired));
+                    }
                 } else if (step.changes()) {
                     if (step.selected) {
                         body.put("parent_id", categories.get(step.parent).getString("id"));
-                        body.put("permission_overwrites", moderationAccess(current, guild, roles.get(step.role), botId));
+                        if (step.accessMode == 0)
+                            body.put("permission_overwrites", moderationAccess(current, guild, roles.get(step.role), botId));
                     }
                     if (step.move) body.put("parent_id", categories.get(step.parent).getString("id"));
                     if (step.accessMode == WELCOME) body.put("topic", TemplateSetup.WELCOME_TOPIC);
                     if (step.accessMode != 0) {
-                        if (step.changeAccess) body.put("permission_overwrites",
+                        if (step.changeAccess || step.selected) body.put("permission_overwrites",
                             accessRules(step, guild, roles, entryRole, staffName, botId));
                         if (step.accessMode == ARCHIVE && step.type != 4) body.put("parent_id", categories.get(step.parent).getString("id"));
-                        deferred.put(current.getString("id"), body);
+                        if (step.type == 4 && step.accessMode == ANNOUNCEMENT) {
+                            current = (JSONObject)bot.rest("PATCH", "/channels/" + current.getString("id"), body);
+                            modified++;
+                        } else deferred.put(current.getString("id"), body);
                     } else {
                         current = (JSONObject)bot.rest("PATCH", "/channels/" + current.getString("id"), body);
                         modified++;
@@ -474,20 +664,41 @@ final class Templates {
                 if (step.type == 4) categories.put(step.name, current);
                 else channels.put(step.parent + "/" + step.name, current.getString("id"));
             }
-            if (team && pinStatistics(root, categories.get(TemplateSetup.TEAM_STATS))) modified++;
+            if (team && !updating) {
+                try {
+                    if (pinStatistics(root, categories.get(TemplateSetup.TEAM_STATS))) modified++;
+                } catch (Discord.Error error) {
+                    if (error.code != 403) throw error;
+                    issues.add("La catégorie Statistiques a été configurée. Discord a refusé son déplacement en haut de la liste.");
+                }
+            }
+            if (team && !recruitmentPublished) {
+                try { setup.publishRecruitment(guild, config, channels, published); }
+                catch (Exception error) { issues.add("Message de recrutement : " + error.getMessage()); }
+            }
+            operation = "Publier le règlement obligatoire";
             setup.acceptRules(guild, key, config, roles, channels, published);
             for (var entry : deferred.entrySet()) {
+                operation = "Modifier « " + entry.getValue().optString("name") + " »";
                 bot.rest("PATCH", "/channels/" + entry.getKey(), entry.getValue());
                 modified++;
             }
-            var issues = new ArrayList<String>();
+            for (var entry : personalAccess.entrySet()) {
+                operation = "Mettre à jour les accès de « " + entry.getValue().name + " »";
+                bot.rest("PATCH", "/channels/" + entry.getKey(), Discord.obj("permission_overwrites",
+                    accessRules(entry.getValue(), guild, roles, entryRole, staffName, botId)));
+                modified++;
+            }
+            operation = "Configurer les modules du modèle";
             try { setup.finish(guild, key, config, roles, channels, categories, publish, published); }
             catch (Exception error) { issues.add("Panneaux Discord : " + error.getMessage()); }
             if (standard) {
                 try { setup.publishConfiguration(guild, config, channels, published); }
                 catch (Exception error) { issues.add("Configuration du bot : " + error.getMessage()); }
                 try {
-                    setup.configureWelcome(guild, config, channels);
+                    boolean available = setup.configureWelcome(guild, config, channels);
+                    welcomeStatus = available ? "Carte activée pour les prochaines arrivées dans #nouveaux." :
+                        "Carte enregistrée. Active Server Members Intent dans le portail Discord et redémarre le moteur pour recevoir les arrivées.";
                     if (disableJoin) {
                         var currentGuild = (JSONObject)bot.rest("GET", root, null);
                         int flags = currentGuild.optInt("system_channel_flags");
@@ -495,21 +706,40 @@ final class Templates {
                             bot.rest("PATCH", root, Discord.obj("system_channel_flags", flags | SUPPRESS_JOIN_NOTIFICATIONS));
                     }
                 } catch (Exception error) { issues.add("Accueil : " + error.getMessage()); }
-                if (team) setup.configureStats(guild, roles, channels, issues);
+                if (team) {
+                    var statistics = new HashMap<>(channels);
+                    if (updating) {
+                        for (Step step : steps)
+                            if (step.counter && step.current != null) statistics.remove(step.parent + "/" + step.name);
+                    }
+                    setup.configureStats(guild, roles, statistics, issues);
+                }
             }
             if (standard) issues.addAll(setup.configureOperations(guild, config, channels));
+            operation = "Bloquer l’écriture et les vocaux dans Bienvenue";
+            for (var entry : welcomeLocks.entrySet()) {
+                bot.rest("PATCH", "/channels/" + entry.getKey(), entry.getValue());
+                modified++;
+            }
+            operation = "Retirer les accès publics hors de Bienvenue";
+            for (var entry : publicOverrides.entrySet()) {
+                bot.rest("PUT", "/channels/" + entry.getKey() + "/permissions/" + guild, entry.getValue());
+                modified++;
+            }
             if (oldEveryone != newEveryone) {
+                operation = "Modifier le rôle @everyone";
                 bot.rest("PATCH", root + "/roles/" + guild, Discord.obj("permissions", Long.toUnsignedString(newEveryone)));
                 modified++;
             }
             if (!issues.isEmpty()) return Discord.obj("created", created, "modified", modified, "published", published,
-                "error", String.join(" · ", issues));
+                "error", String.join(" · ", issues), "welcomeStatus", welcomeStatus);
         } catch (Exception error) {
             return Discord.obj("created", created, "modified", modified, "published", published,
-                "error", error instanceof Discord.Error || error instanceof IllegalArgumentException ? error.getMessage() :
-                    "Déploiement interrompu. Ouvre un nouvel aperçu pour reprendre.");
+                "welcomeStatus", welcomeStatus, "error", operation + " : " + (error instanceof Discord.Error || error instanceof IllegalArgumentException ? error.getMessage() :
+                    "Déploiement interrompu.") + (error instanceof Discord.Error && ((Discord.Error)error).code == 403 ?
+                    " Vérifie les droits du bot dans le salon et la position de son rôle. Relance l’aperçu pour reprendre les éléments déjà créés." : ""));
         }
-        return Discord.obj("created", created, "modified", modified, "published", published);
+        return Discord.obj("created", created, "modified", modified, "published", published, "welcomeStatus", welcomeStatus);
     }
     private static JSONObject findCounter(JSONArray channels, String parent, String prefix) throws Exception {
         JSONObject found = null;
@@ -587,7 +817,8 @@ final class Templates {
         step.accessMode = mode;
         if (step.current == null) return;
         var current = step.current.optJSONArray("permission_overwrites");
-        if (mode == SYNC_PRIVATE && !roles.containsKey(step.role) ||
+        if ((mode == SYNC_PRIVATE || mode == ROLE_PRIVATE) && !roles.containsKey(step.role) ||
+            mode == ROLE_PRIVATE && !roles.containsKey("Owner") ||
             mode == EQUIPMENT && (!roles.containsKey("Pilote") || !roles.containsKey("Recrue")) ||
             (mode == MEMBERS || mode == TICKET_PANEL || mode == VOICE_LOBBY) && !roles.containsKey(entryRole) ||
             (mode == MEMBERS || mode == ARCHIVE || mode == RULES || mode == ANNOUNCEMENT || mode == VOICE_LOBBY || mode == TICKET_PANEL) && !roles.containsKey(staff)) {
@@ -618,17 +849,24 @@ final class Templates {
         switch (mode) {
             case SYNC_PUBLIC:
                 return Discord.array();
+            case ROLE_PRIVATE:
+                var restricted = Discord.array(overwrite(guild, 0, 0, VIEW), overwrite(roles.get(step.role), 0, CHAT | CONNECT, 0),
+                    overwrite(botId, 1, CHAT, 0));
+                if (!step.role.equals("Owner")) restricted.put(overwrite(roles.get("Owner"), 0, CHAT | CONNECT, 0));
+                return restricted;
             case SYNC_PRIVATE:
                 return Discord.array(overwrite(guild, 0, 0, VIEW), overwrite(roles.get(step.role), 0, CHAT | CONNECT, 0),
                     overwrite(botId, 1, CHAT, 0));
             case WELCOME:
-                return Discord.array(overwrite(guild, 0, read, WRITING), botWrite);
+                return Discord.array(overwrite(guild, 0, read, WELCOME_DENY), botWrite);
             case RULES:
             case ANNOUNCEMENT:
-                return Discord.array(overwrite(guild, 0, read, WRITING),
-                    overwrite(staff, 0, CHAT, THREADS), botWrite);
+                return Discord.array(overwrite(guild, 0, read, WELCOME_DENY),
+                    overwrite(staff, 0, CHAT, THREADS | CONNECT),
+                    step.type == 4 ? overwrite(botId, 1, CHAT | WELCOME_DENY, 0) : botWrite);
             case STATISTICS:
-                return Discord.array(overwrite(guild, 0, read, WRITING | CONNECT), botWrite);
+                return Discord.array(overwrite(guild, 0, read, WRITING | CONNECT),
+                    overwrite(botId, 1, CHAT | WRITING | CONNECT, 0));
             case EQUIPMENT:
                 return Discord.array(overwrite(guild, 0, 0, VIEW), botWrite,
                     overwrite(roles.get("Pilote"), 0, CHAT, 0), overwrite(roles.get("Recrue"), 0, CHAT, 0));
@@ -679,11 +917,11 @@ final class Templates {
         }
     }
 
-    private long guildPermissions(String root, String guild, String botId, JSONObject meta, JSONArray roles) throws Exception {
+    private long guildPermissions(String root, String botId, JSONObject meta, JSONArray roles) throws Exception {
         if (botId.equals(meta.optString("owner_id"))) return -1;
         var member = (JSONObject)bot.rest("GET", root + "/members/" + botId, null);
         var assigned = member.getJSONArray("roles");
-        long permissions = bits(byId(roles, guild), "permissions");
+        long permissions = 0;
         for (int i = 0; i < assigned.length(); i++)
             permissions |= bits(byId(roles, assigned.getString(i)), "permissions");
         return (permissions & (1L << 3)) != 0 ? -1 : permissions;
@@ -695,6 +933,31 @@ final class Templates {
         return colors != null && colors.optInt(step.name, 0) > 0 &&
             (current == null ? step.current.optInt("color") : current.optInt("primary_color")) == 0;
     }
+    private static JSONArray bySnowflake(JSONArray values) throws JSONException {
+        var ordered = new ArrayList<JSONObject>();
+        for (int i = 0; values != null && i < values.length(); i++) ordered.add(values.getJSONObject(i));
+        ordered.sort(Comparator.comparing(item -> item.optString("id")));
+        var result = new JSONArray();
+        for (var item : ordered) result.put(item);
+        return result;
+    }
+
+    private static Object canonicalJson(Object value) throws JSONException {
+        if (value instanceof JSONObject) {
+            var object = (JSONObject)value;
+            var ordered = new JSONObject();
+            for (String key : sortedKeys(object)) ordered.put(key, canonicalJson(object.opt(key)));
+            return ordered;
+        }
+        if (value instanceof JSONArray) {
+            var array = (JSONArray)value;
+            var ordered = new JSONArray();
+            for (int i = 0; i < array.length(); i++) ordered.put(canonicalJson(array.opt(i)));
+            return ordered;
+        }
+        return value == null ? JSONObject.NULL : value;
+    }
+
     static String digest(String value) throws Exception {
         return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
             MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));

@@ -196,8 +196,16 @@ final class TemplateSetup {
         String spam = destination(channels, Discord.obj("channel", SPAM), "channel");
         String media = channels.get(SHOP_COMMUNITY + "/" + SHOP_MEDIA);
         var mediaChannels = media == null ? a(spam) : a(spam, media);
+        var webChannels = a(spam);
+        for (String name : new String[]{"📸・clips-et-screens", "🧩・mods"}) {
+            String id = channels.get("🏍 PADDOCK/" + name);
+            if (id != null) {
+                webChannels.put(id);
+                mediaChannels.put(id);
+            }
+        }
         var rules = Discord.obj(
-            "links", Discord.obj("enabled", true, "channels", a(spam)),
+            "links", Discord.obj("enabled", true, "channels", webChannels),
             "discordLinks", Discord.obj("enabled", true, "channels", a(spam)),
             "invites", Discord.obj("enabled", true, "channels", a(spam)),
             "media", Discord.obj("enabled", true, "channels", mediaChannels),
@@ -215,9 +223,11 @@ final class TemplateSetup {
 
     void configureStats(String guild, Map<String, String> roles, Map<String, String> channels, List<String> issues) throws Exception {
         for (String prefix : new String[]{TEAM_MEMBERS, TEAM_RIDERS}) {
+            String channel = channels.get(TEAM_STATS + "/" + prefix);
+            if (channel == null) continue;
             boolean riders = prefix.equals(TEAM_RIDERS);
             configureModule(guild, "stats", prefix, Discord.obj("mode", "existing",
-                "channel", channels.get(TEAM_STATS + "/" + prefix), "prefix", prefix,
+                "channel", channel, "prefix", prefix,
                 "kind", riders ? "roleMembers" : "members", "target", riders ? roles.get("Pilote") : ""), issues);
         }
     }
@@ -235,7 +245,7 @@ final class TemplateSetup {
             throw new IllegalArgumentException("Active Server Members Intent dans le portail Discord pour envoyer les messages de bienvenue.");
     }
 
-    void configureWelcome(String guild, JSONObject config, Map<String, String> channels) throws Exception {
+    boolean configureWelcome(String guild, JSONObject config, Map<String, String> channels) throws Exception {
         String channel = destination(channels, Discord.obj("channel", TEAM_NEW), "channel");
         String rules = destination(channels, config, "rulesChannel");
         String message = english(config)
@@ -244,8 +254,17 @@ final class TemplateSetup {
               + (config.optString("entryRole").equals("Client")
                 ? "Pour accéder au catalogue et à la communauté, lis et accepte le règlement dans <#" + rules + ">."
                 : "Pour rejoindre le paddock, lis et accepte le règlement dans <#" + rules + ">. À bientôt en piste ! 🏁");
-        moto.configuration(guild + "/members", Discord.obj("action", "template-welcome",
-            "welcome", Discord.obj("enabled", true, "channel", channel, "message", message)), true);
+        var protectedChannels = a(rules, channel);
+        for (String name : new String[]{"📣・annonces", "🏁・recrutement", RESULTS}) {
+            String id = channels.get("📌 BIENVENUE/" + name);
+            if (id != null) protectedChannels.put(id);
+        }
+        var saved = (JSONObject)moto.configuration(guild + "/members", Discord.obj("action", "template-welcome", "reactionLocks", protectedChannels,
+            "welcome", Discord.obj("enabled", true, "channel", channel, "message", message, "card", true)), true);
+        var welcome = saved.optJSONObject("welcome");
+        if (welcome == null || !welcome.optBoolean("card") || !welcome.optBoolean("enabled") || !channel.equals(welcome.optString("channel")))
+            throw new IllegalArgumentException("La carte de bienvenue n’a pas été enregistrée par le moteur MXRP.");
+        return saved.optBoolean("available");
     }
 
     private String destination(Map<String, String> channels, JSONObject config, String key) throws Exception {
@@ -281,6 +300,7 @@ final class TemplateSetup {
         String mod = channels.get(cfg.getString("moderationCategory") + "/" + cfg.getString("moderationChannel"));
         String staff = roles.get(cfg.getString("staff"));
         String open = categories.get(cfg.getString("ticketCategory")).getString("id");
+        bot.syncCommandStaff(guild, staff);
         bot.prefs.edit().putString("alerts:" + guild, mod).putString("staff:" + guild, staff).putString("tickets:" + guild, open).apply();
         if (!publish) return;
         var panel = (JSONObject)moto.configuration(guild + "/tickets", Discord.obj("templateKey", key,
@@ -327,6 +347,21 @@ final class TemplateSetup {
             + "Le menu des réglages s’ouvre en privé et nécessite **Gérer le serveur**.";
         publishMessage(guild, "team-configuration", channel, "Modération et configuration", text, buttons, report);
         bot.prefs.edit().putString("staff-panel-channel:" + guild, channel).apply();
+    }
+
+    void publishRecruitment(String guild, JSONObject cfg, Map<String, String> channels, JSONArray report) throws Exception {
+        String recruitment = channels.get("📌 BIENVENUE/🏁・recrutement");
+        if (recruitment != null) {
+            String ticket = destination(channels, cfg, "ticketPanel");
+            publishRecruitmentMessage(guild, recruitment, ticket, english(cfg), report);
+        }
+    }
+
+    void publishRecruitmentMessage(String guild, String recruitment, String ticket, boolean english, JSONArray report) throws Exception {
+        publishMessage(guild, "team-recruitment", recruitment, "Recrutement",
+                english ? "# 🏁 Join the team\nOpen a **Recrutement** ticket in <#" + ticket + "> to apply."
+                    : "# 🏁 Rejoindre la team\nPour postuler, ouvre un ticket **Recrutement** dans <#" + ticket + ">.",
+                null, report);
     }
 
     private void publishMessage(String guild, String key, String channel, String name, String content, JSONArray components, JSONArray report) throws Exception {

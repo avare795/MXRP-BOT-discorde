@@ -49,6 +49,8 @@ function controls() {
   byId('template-confirm').disabled = pending || !deployment;
   const model = models[byId('templates').value];
   byId('apply').disabled = pending || !model || Boolean(guild() && model.setup && byId('template-moderation').disabled);
+  byId('template-update').disabled = pending || !model || !guild();
+  byId('template-recruitment').disabled = pending || !guild();
   byId('template-cards').querySelectorAll('button').forEach(button => { button.disabled = pending; });
   byId('duplicate').disabled = pending || !model;
   const note = byId('template-deploy-note');
@@ -634,8 +636,9 @@ byId('template-setup-enabled').onchange = event => { byId('template-setup-editor
 byId('template-moderation').onchange = invalidatePreview;
 byId('template-publish').onchange = invalidatePreview;
 byId('template-cancel').onclick = () => {
+  const trigger = deployment?.updateExisting ? 'template-update' : 'apply';
   invalidatePreview();
-  byId('apply').focus();
+  byId(trigger).focus();
 };
 byId('server').addEventListener('change', () => {
   invalidatePreview();
@@ -650,20 +653,38 @@ byId('apply').onclick = () => {
     notify('Choisis le serveur Discord avant d’appliquer le modèle.');
     return;
   }
-  return run(previewDeployment);
+  return run(() => previewDeployment(false));
 };
 
-async function previewDeployment() {
+byId('template-update').onclick = () => run(() => previewDeployment(true));
+byId('template-recruitment').onclick = () => run(async () => {
+  const selected = guild();
+  const link = byId('template-recruitment-link');
+  link.hidden = true;
+  const result = await api('template-recruitment', {guild: selected, english: byId('templates').value === 'team-en'});
+  if (selected !== guild()) return;
+  const url = new URL(result.url);
+  if (url.origin !== 'https://discord.com' || !url.pathname.startsWith('/channels/')) throw new Error('Lien de publication invalide.');
+  link.href = url.href;
+  link.hidden = false;
+  return 'Message publié dans le salon de recrutement.';
+});
+byId('server').addEventListener('change', () => { byId('template-recruitment-link').hidden = true; });
+
+
+async function previewDeployment(updateExisting) {
   invalidatePreview();
   byId('template-result').hidden = true;
   const server = guild(), key = byId('templates').value;
   const hasSetup = Boolean(models[key]?.setup);
-  const body = { guild: server, key, moderation: hasSetup ? byId('template-moderation').value : '',
+  const body = { guild: server, key, updateExisting, moderation: hasSetup && !updateExisting ? byId('template-moderation').value : '',
     publish: hasSetup && byId('template-publish').checked };
   const result = await api('template-preview', body);
   if (server !== guild() || key !== byId('templates').value ||
-      (hasSetup && (body.moderation !== byId('template-moderation').value || body.publish !== byId('template-publish').checked))) return;
+      (hasSetup && ((!updateExisting && body.moderation !== byId('template-moderation').value) || body.publish !== byId('template-publish').checked))) return;
   deployment = {...body, signature: result.signature};
+  byId('template-plan-title').textContent = updateExisting ? 'Vérifier la mise à jour' : 'Vérifier le déploiement';
+  byId('template-confirm').textContent = updateExisting ? 'Confirmer la mise à jour' : 'Confirmer et appliquer';
   byId('template-plan-summary').textContent = result.model + ' sur ' + result.guild + ' · ' + result.changes.length + ' éléments à vérifier' +
     (result.publicationNotice ? '. ' + result.publicationNotice +
       (models[key]?.setup?.entryRole ? ' La connexion est nécessaire pour publier le règlement obligatoire.'
@@ -692,7 +713,7 @@ byId('template-confirm').onclick = () => run(async () => {
   invalidatePreview();
   const result = await api('template-apply', plan);
   const details = [result.created + ' créé(s)', result.modified + ' modifié(s)', result.published.length + ' publication(s)'];
-  byId('template-result-status').textContent = details.join(' · ') + (result.error ? '. ' + result.error : '.');
+  byId('template-result-status').textContent = details.join(' · ') + '.' + [result.welcomeStatus, result.error].filter(Boolean).map(message => ' ' + message).join('');
   const links = byId('template-result-links');
   links.replaceChildren();
   for (const message of result.published) {

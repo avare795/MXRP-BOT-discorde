@@ -4,7 +4,7 @@ const {Events, InteractionContextType, MessageFlags, PermissionFlagsBits: P, Sla
 const memberOption = option => option.setName("membre").setDescription("Membre à modérer").setRequired(true);
 const command = new SlashCommandBuilder()
   .setName("mod").setDescription("Modération du serveur")
-  .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(P.MuteMembers)
+  .setContexts(InteractionContextType.Guild).setDefaultMemberPermissions(null)
   .addSubcommand(sub => sub.setName("mute-vocal").setDescription("Couper le micro d’un membre pour une durée limitée")
     .addUserOption(memberOption)
     .addNumberOption(option => option.setName("heures").setDescription("Durée en heures, par exemple 0.5 pour une demi-heure")
@@ -17,7 +17,7 @@ const problem = message => Object.assign(new Error(message), {publicMessage: mes
 const keyFor = (guild, member) => `${guild}:${member}`;
 const quiet = {allowedMentions: {parse: []}};
 
-function registerVoiceModeration(client, {read, save, directory}) {
+function registerVoiceModeration(client, {read, save, directory, canUse}) {
   const file = join(directory, "voice-moderation.json");
   let records = read(file, {});
   const processing = new Set();
@@ -73,8 +73,9 @@ function registerVoiceModeration(client, {read, save, directory}) {
       guild.members.fetchMe({force: true}),
     ]);
     const voice = target.voice.channel;
-    if (!(voice ? voice.permissionsFor(actor) : actor.permissions)?.has(P.MuteMembers)) {
-      throw problem("Tu dois avoir la permission Rendre les membres muets dans ce vocal.");
+    if (!canUse(interaction, actor) ||
+        (voice && !voice.permissionsFor(actor)?.has(P.ViewChannel))) {
+      throw problem("Tu n’as pas accès à cette commande dans ce vocal.");
     }
     if (!(voice ? voice.permissionsFor(bot) : bot.permissions)?.has(P.MuteMembers)) {
       throw problem("MXRP doit avoir la permission Rendre les membres muets.");

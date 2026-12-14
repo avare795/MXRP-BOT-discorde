@@ -7,6 +7,7 @@ const {
   ChannelType, Client, Events, GatewayIntentBits, InteractionContextType,
   MessageFlags, Partials, PermissionFlagsBits, SlashCommandBuilder,
 } = require("discord.js");
+const {commandAccess} = require("./command-access.cjs");
 const {registerTickets} = require("./tickets.cjs");
 const {registerGiveaways} = require("./giveaways.cjs");
 const {startConfigBridge} = require("./config-bridge.cjs");
@@ -24,6 +25,7 @@ const {registerDiscordSettings} = require("./discord-settings.cjs");
 
 process.umask(0o077);
 const panel = join(process.env.MXRP_DATA || homedir(), ".bot-dashboard");
+const canUse = commandAccess(panel);
 const tokenFile = join(panel, "discord-bot-token.json");
 const appFile = join(panel, "discord-app.json");
 const stateFile = join(panel, "servers.json");
@@ -35,11 +37,11 @@ const imageAccess = process.env.MXRP_MESSAGE_INTENT === "1" || read(join(panel, 
 const intents = [
   GatewayIntentBits.Guilds, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildInvites,
   GatewayIntentBits.GuildExpressions ?? GatewayIntentBits.GuildEmojisAndStickers,
-  GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildScheduledEvents,
+  GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildScheduledEvents,
 ];
 if (membersEnabled) intents.push(GatewayIntentBits.GuildMembers);
 if (imageAccess) intents.push(GatewayIntentBits.MessageContent);
-const client = new Client({intents, partials: [Partials.Channel, Partials.Message, Partials.GuildMember]});
+const client = new Client({intents, partials: [Partials.Channel, Partials.Message, Partials.GuildMember, Partials.Reaction, Partials.User]});
 const connectionFile = join(panel, "discord-connection.jsonl");
 const outages = new Map();
 const errorCode = error => {
@@ -112,7 +114,7 @@ function save(file, value) {
 const servers = read(stateFile, {});
 const roadmaps = read(roadmapFile, {});
 const giveaways = registerGiveaways(client, {read, save, directory: panel});
-const tickets = registerTickets(client, {read, save, directory: panel});
+const tickets = registerTickets(client, {read, save, directory: panel, canUse});
 const memberNotices = registerMemberNotices(client, {read, save, directory: panel, enabled: membersEnabled});
 const serverLogs = registerServerLogs(client, {read, save, directory: panel});
 const social = registerSocialNotices(client, {read, save, directory: panel});
@@ -121,9 +123,9 @@ const honeypot = registerHoneypot(client, {read, save, directory: panel, imageAc
 const autoMod = registerAutoMod(client, {read, save, directory: panel, contentAccess: imageAccess, log: serverLogs.emit});
 const statChannels = registerStatChannels(client, {read, save, directory: panel, membersEnabled});
 const tempVoice = registerTempVoice(client, {read, save, directory: panel});
-const clearCommand = registerClearMessages(client);
-const voiceModeration = registerVoiceModeration(client, {read, save, directory: panel});
-const settingsCommand = registerDiscordSettings(client, panel);
+const clearCommand = registerClearMessages(client, canUse);
+const voiceModeration = registerVoiceModeration(client, {read, save, directory: panel, canUse});
+const settingsCommand = registerDiscordSettings(client, panel, canUse);
 const registeringSettings = new Map();
 
 function registerGuildSettings(guild) {
@@ -171,7 +173,7 @@ const command = new SlashCommandBuilder()
   .setName("releases")
   .setDescription("Gérer les annonces GitHub de MXRP-ragdoll")
   .setContexts(InteractionContextType.Guild)
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .setDefaultMemberPermissions(null)
   .addSubcommand(sub => sub.setName("configurer").setDescription("Choisir le salon et la mention")
     .addChannelOption(option => option.setName("salon").setDescription("Salon des releases")
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
@@ -190,7 +192,7 @@ const command = new SlashCommandBuilder()
 const roadmapCommand = new SlashCommandBuilder()
   .setName("roadmap")
   .setDescription("Synchroniser la roadmap GitHub avec un salon Discord")
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .setDefaultMemberPermissions(null)
   .addSubcommand(sub => sub.setName("configurer").setDescription("Choisir le salon de la roadmap")
     .addChannelOption(option => option.setName("salon").setDescription("Salon de la roadmap")
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
@@ -262,8 +264,8 @@ client.on(Events.InteractionCreate, async interaction => {
     ? interaction.editReply({content, allowedMentions: {parse: []}})
     : interaction.reply({content, flags: MessageFlags.Ephemeral, allowedMentions: {parse: []}});
   try {
-    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-      await reply("Il faut la permission Gérer le serveur pour configurer les annonces.");
+    if (!canUse(interaction)) {
+      await reply("Cette commande est réservée aux membres autorisés.");
       return;
     }
     const id = interaction.guildId;

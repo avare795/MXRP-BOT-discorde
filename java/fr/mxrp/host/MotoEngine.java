@@ -11,10 +11,11 @@ import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
 final class MotoEngine {
-    private static final String VERSION = "0161";
+    private static final String VERSION = "01613";
     private final Context app;
     private final android.content.SharedPreferences prefs;
     private final File home, runtime, panel;
+    private final CommandAccess commands;
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
     private volatile Process process;
     private volatile boolean closed;
@@ -29,8 +30,19 @@ final class MotoEngine {
         home = BotProfiles.MAIN.equals(profile) ? shared : new File(app.getFilesDir(), "m-" + profile);
         runtime = new File(shared, "runtime-" + VERSION);
         panel = new File(home, ".bot-dashboard");
+        commands = new CommandAccess(panel.toPath());
     }
-    void start() { executor.execute(this::launch); }
+    CommandAccess commandAccess() { return commands; }
+    void start() {
+        executor.execute(() -> {
+            for (var entry : prefs.getAll().entrySet()) {
+                if (!entry.getKey().startsWith("staff:") || !(entry.getValue() instanceof String)) continue;
+                try { commandAccess().setStaff(entry.getKey().substring(6), (String)entry.getValue()); }
+                catch (Exception error) { android.util.Log.w("MXRP", "Impossible de synchroniser un rôle staff.", error); }
+            }
+            launch();
+        });
+    }
     private boolean advancedEnabled() { return prefs.getBoolean("motoEnabled", true); }
     void control(String action) {
         if (!action.equals("start") && !action.equals("stop") && !action.equals("restart"))

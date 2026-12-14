@@ -14,7 +14,7 @@ const panelCommand = new SlashCommandBuilder()
   .setName("tickets")
   .setDescription("Créer le panneau de support")
   .setContexts(InteractionContextType.Guild)
-  .setDefaultMemberPermissions(P.ManageGuild)
+  .setDefaultMemberPermissions(null)
   .addSubcommand(sub => sub.setName("panneau").setDescription("Configurer et publier un panneau de tickets")
     .addChannelOption(option => option.setName("salon").setDescription("Salon où afficher le panneau")
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
@@ -85,7 +85,7 @@ function viewerIds(values, label) {
   return [...new Set(values)];
 }
 
-function registerTickets(client, {read, save, directory}) {
+function registerTickets(client, {read, save, directory, canUse = () => false}) {
   const file = join(directory, "tickets.json");
   const state = read(file, {panels: {}, tickets: {}});
   state.availability ??= {};
@@ -105,8 +105,8 @@ function registerTickets(client, {read, save, directory}) {
   }
 
   async function panelForm(interaction) {
-    if (!interaction.memberPermissions.has(P.ManageGuild)) {
-      return reply(interaction, "La permission Gérer le serveur est nécessaire.");
+    if (!canUse(interaction)) {
+      return reply(interaction, "Cette commande est réservée aux membres autorisés.");
     }
     const channel = interaction.options.getChannel("salon", true);
     const category = interaction.options.getChannel("categorie", true);
@@ -226,7 +226,7 @@ function registerTickets(client, {read, save, directory}) {
   async function publishPanel(interaction, id) {
     const draft = drafts.get(id);
     if (!draft || draft.expires <= Date.now() || draft.author !== interaction.user.id || draft.guild !== interaction.guildId ||
-        !interaction.memberPermissions?.has(P.ManageGuild)) {
+        !canUse(interaction)) {
       return reply(interaction, "Ce formulaire a expiré. Relancez /tickets panneau.");
     }
     await interaction.deferReply({flags: MessageFlags.Ephemeral});
@@ -266,11 +266,15 @@ function registerTickets(client, {read, save, directory}) {
     active.add(key);
     try {
       await interaction.deferReply({flags: MessageFlags.Ephemeral});
-      const [category, guildRoles] = await Promise.all([guild.channels.fetch(panel.category), guild.roles.fetch()]);
+      const [category, guildRoles, bot] = await Promise.all([guild.channels.fetch(panel.category), guild.roles.fetch(), guild.members.fetchMe()]);
       const admins = adminIds(panel).filter(id => id !== guild.id && guildRoles.has(id));
       if (category?.type !== ChannelType.GuildCategory || !admins.length) {
         return reply(interaction, "La catégorie ou les rôles admin ne sont plus disponibles.");
       }
+      if (!category.permissionsFor(bot)?.has([P.ViewChannel, P.ManageChannels, P.ManageRoles]))
+        return reply(interaction, "MXRP doit pouvoir voir la catégorie des tickets, gérer les salons et gérer les permissions.");
+      if (category.children?.cache.size >= 50)
+        return reply(interaction, "La catégorie des tickets est pleine. Le staff doit archiver des tickets.");
       const readOnly = [P.ViewChannel, P.ReadMessageHistory];
       const writing = [P.SendMessages, P.SendMessagesInThreads];
       const basic = [...readOnly, ...writing, P.AttachFiles, P.EmbedLinks];
@@ -292,7 +296,7 @@ function registerTickets(client, {read, save, directory}) {
           {id: guild.roles.everyone.id, type: OverwriteType.Role, deny: [P.ViewChannel, ...writing]},
           ...admins.map(id => ({id, type: OverwriteType.Role, allow: basic})),
           {id: owner, type: OverwriteType.Member, allow: basic},
-          {id: client.user.id, type: OverwriteType.Member, allow: [...basic, P.ManageChannels, P.ManageRoles]},
+          {id: client.user.id, type: OverwriteType.Member, allow: basic},
           ...extraRoles.map(id => ({id, type: OverwriteType.Role, allow: readOnly})),
           ...extraMembers.filter(Boolean).map(member => ({id: member.id, type: OverwriteType.Member, allow: readOnly})),
         ],
@@ -316,7 +320,8 @@ function registerTickets(client, {read, save, directory}) {
   async function handleButton(interaction, action, confirmation) {
     const id = interaction.channelId;
     const ticket = state.tickets[id];
-    if (ticket?.guild !== interaction.guildId || !staffMember(interaction, ticket)) {
+    const ownerClosing = action === "close" && ticket?.owner === interaction.user.id;
+    if (ticket?.guild !== interaction.guildId || (!ownerClosing && !staffMember(interaction, ticket))) {
       return reply(interaction, "Ce bouton est réservé au staff de ce ticket.");
     }
     if (action === "delete") {

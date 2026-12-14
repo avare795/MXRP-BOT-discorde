@@ -193,6 +193,10 @@ Please contact the staff in {channel} to claim it.</textarea>
             <h3 id="template-deploy-title">Déployer sur Discord</h3>
             <div id="template-server-slot"></div>
             <button type="button" id="apply" class="primary template-apply" aria-describedby="template-deploy-note">Appliquer le modèle</button>
+            <button type="button" id="template-update" class="template-apply" aria-describedby="template-update-note">Mettre à jour le serveur</button>
+            <button type="button" class="quiet" id="template-recruitment">Publier le message de recrutement</button>
+            <a id="template-recruitment-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le message sur Discord</a>
+            <p id="template-update-note" class="context">Les catégories existantes restent intactes. Les salons du modèle et les salons perso qu’elles contiennent reçoivent les accès prévus.</p>
             <p id="template-deploy-note" class="context" role="status">Choisis le serveur où appliquer ce modèle.</p>
             <details id="template-options" class="template-options" hidden>
               <summary>Options de déploiement</summary>
@@ -207,7 +211,7 @@ Please contact the staff in {channel} to claim it.</textarea>
         </section>
         </div> 
         <section id="template-confirmation" class="panel" hidden>
-          <h2>Vérifier le déploiement</h2>
+          <h2 id="template-plan-title">Vérifier le déploiement</h2>
           <p id="template-plan-summary" class="context"></p>
           <ul id="template-plan" class="template-plan" aria-label="Changements à valider" tabindex="0"></ul>
           <div class="actions template-confirm-actions">
@@ -884,24 +888,38 @@ Please contact the staff in {channel} to claim it.</textarea>
       <header class="template-heading"><h2>Commandes Discord</h2>
         <button type="button" id="publish-native-commands" class="primary requires-server" disabled>Publier les commandes MXRP</button>
       </header>
-      <div class="command-directory">
-        <section class="panel">
-          <h3>Configuration</h3>
-          <dl>
-            <dt><code>/configurer</code></dt><dd>Ouvrir les réglages MXRP du serveur. Il faut la permission Gérer le serveur.</dd>
-            <dt><code>/tickets panneau</code></dt><dd>Configurer et publier un panneau de tickets.</dd>
-          </dl>
-        </section>
+      <section class="command-policy" aria-labelledby="command-policy-title">
+        <div>
+          <h3 id="command-policy-title">Accès aux commandes de gestion</h3>
+          <p>Le bot réserve ces commandes au propriétaire du serveur et aux rôles Owner et staff.</p>
+        </div>
+        <div class="command-access-roles"><span>Owner</span><span>Staff</span></div>
+      </section>
+      <div class="command-catalog">
         <section class="panel">
           <h3>Modération</h3>
           <dl>
-            <dt><code>/clear salon</code></dt><dd>Effacer les derniers messages ou vider le salon.</dd>
-            <dt><code>/clear membre</code></dt><dd>Effacer les messages d’un membre dans le salon actuel.</dd>
-            <dt><code>/clear plage</code></dt><dd>Effacer entre deux messages, bornes incluses.</dd>
-            <dt><code>/mod mute-vocal</code></dt><dd>Couper le micro d’un membre pour une durée en heures.</dd>
-            <dt><code>/mod demute-vocal</code></dt><dd>Lever un mute vocal temporaire avant son échéance.</dd>
+            <dt><code>/mxrp-avertir</code></dt><dd>Inscrire un avertissement au journal.</dd>
+            <dt><code>/mxrp-timeout</code></dt><dd>Mettre temporairement un membre en sourdine.</dd>
+            <dt><code>/mxrp-expulser</code> <code>/mxrp-bannir</code></dt><dd>Expulser ou bannir un membre.</dd>
+            <dt><code>/clear</code> <code>/mxrp-nettoyer</code></dt><dd>Nettoyer des messages dans un salon.</dd>
+            <dt><code>/mod mute-vocal</code> <code>/mod demute-vocal</code></dt><dd>Couper ou rétablir le micro d’un membre.</dd>
           </dl>
         </section>
+        <section class="panel">
+          <h3>Configuration</h3>
+          <dl>
+            <dt><code>/configurer</code></dt><dd>Ouvrir les réglages MXRP du serveur.</dd>
+            <dt><code>/tickets panneau</code></dt><dd>Configurer et publier un panneau de tickets.</dd>
+            <dt><code>/releases</code> <code>/roadmap</code></dt><dd>Gérer les annonces et la feuille de route.</dd>
+          </dl>
+          <div class="command-ticket-note">
+            <h4>Tickets des membres</h4>
+            <p>Les membres ouvrent et ferment leurs tickets depuis les boutons Discord.</p>
+          </div>
+        </section>
+      </div>
+    </section>
       </div>
     </section>
       </div>

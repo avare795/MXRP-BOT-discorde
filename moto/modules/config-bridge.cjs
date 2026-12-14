@@ -196,8 +196,9 @@ function startConfigBridge(client, panelDirectory, actions) {
         }
         const normalized = {};
         const welcomeOnly = body.action === "template-welcome";
-        if (welcomeOnly && !actions.memberStatus(id).available)
-          throw error("Active Server Members Intent dans le portail Discord pour envoyer les messages de bienvenue.");
+        if (welcomeOnly && Array.isArray(body.reactionLocks)) {
+          normalized.reactionLocks = [...new Set(body.reactionLocks.slice(0, 10).map(channel => requireId(channel, "un salon Discord")))];
+        }
         const notices = welcomeOnly ? [["welcome", "d’accueil"]] : [["welcome", "d’accueil"], ["leave", "de départ"]];
         for (const [kind, label] of notices) {
           const entry = body[kind];
@@ -212,7 +213,9 @@ function startConfigBridge(client, panelDirectory, actions) {
           } else if (channel) {
             requireId(channel, "un salon");
           }
-          normalized[kind] = {enabled: entry.enabled, channel, message};
+          const prior = actions.memberStatus(id)[kind];
+          normalized[kind] = {enabled: entry.enabled, channel, message,
+            ...(kind === "welcome" && (welcomeOnly ? entry.card === true : prior?.card && prior.channel === channel) ? {card: true} : {})};
         }
         if (Object.hasOwn(body, "captcha")) {
           if (typeof body.captcha !== "boolean") throw error("État du captcha invalide.");
