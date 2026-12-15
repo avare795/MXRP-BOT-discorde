@@ -13,7 +13,7 @@ discord-bot-token.json
 
 # Dépendances et sorties de compilation
 node_modules/
-moto-build/
+discord-build/
 build/
 outputs/
 *.apk

@@ -70,7 +70,7 @@ interfaceLanguage.addEventListener("change", async () => {
   location.reload();
 });
 if (preferredLanguage !== "fr") {
-  fetch(`/moto/${preferredLanguage}.json`).then(response => {
+  fetch(`/mxrp/${preferredLanguage}.json`).then(response => {
     if (!response.ok) throw new Error("Missing UI dictionary");
     return response.json();
   }).then(strings => {

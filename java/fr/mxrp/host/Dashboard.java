@@ -11,23 +11,23 @@ final class Dashboard extends NanoHTTPD {
     private final Discord bot;
     private final Templates templates;
     private final DashboardAuth auth;
-    private final MotoEngine moto;
-    private final MotoAnnouncements announcements;
+    private final DiscordEngine engine;
+    private final Announcements announcements;
     private final java.util.concurrent.Semaphore requests = new java.util.concurrent.Semaphore(6);
     private final BotProfiles profiles;
     private final String profile;
 
-    Dashboard(Context context, Discord bot, boolean lan, DashboardAuth auth, MotoEngine moto, BotProfiles profiles, String profile) {
+    Dashboard(Context context, Discord bot, boolean lan, DashboardAuth auth, DiscordEngine engine, BotProfiles profiles, String profile) {
         super(lan ? "0.0.0.0" : "127.0.0.1", 8765);
         this.app = context;
         this.bot = bot;
-        this.templates = new Templates(bot, moto);
+        this.templates = new Templates(bot, engine);
         this.auth = auth;
-        this.moto = moto;
-        bot.commandAccess = moto.commandAccess();
+        this.engine = engine;
+        bot.commandAccess = engine.commandAccess();
         this.profiles = profiles;
         this.profile = profile;
-        this.announcements = new MotoAnnouncements(bot);
+        this.announcements = new Announcements(bot);
     }
 
     private Response headers(Response result) {
@@ -51,8 +51,8 @@ final class Dashboard extends NanoHTTPD {
     private Response handle(IHTTPSession request) {
         String path = request.getUri();
         Method method = request.getMethod();
-        if (method == Method.GET && path.matches("/(|host\\.js|moto/(|app\\.js|editor\\.js|configuration\\.js|language\\.js|(?:en|es|de|it)\\.json|style\\.css|logo\\.png))")) {
-            String file = path.endsWith("/") ? "moto-index.html" : path.equals("/host.js") ? "app.js" : "moto-" + path.substring(6);
+        if (method == Method.GET && path.matches("/(|host\\.js|mxrp/(|app\\.js|editor\\.js|configuration\\.js|language\\.js|(?:en|es|de|it)\\.json|style\\.css|logo\\.png))")) {
+            String file = path.endsWith("/") ? "mxrp-index.html" : path.equals("/host.js") ? "app.js" : "mxrp-" + path.substring(6);
             String mime = path.endsWith("/") ? "text/html" : path.endsWith(".js") ? "application/javascript" : path.endsWith(".png") ? "image/png" : path.endsWith(".json") ? "application/json" : "text/css";
             try (var input = app.getAssets().open(file); var output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096];
@@ -72,7 +72,7 @@ final class Dashboard extends NanoHTTPD {
                 return error(Response.Status.NOT_FOUND, "Page indisponible.");
             }
         }
-        boolean legacy = path.startsWith("/moto/api/");
+        boolean legacy = path.startsWith("/mxrp/api/");
         if (legacy) path = path.substring(5);
         if (!path.startsWith("/api/")) return error(Response.Status.NOT_FOUND, "Page inconnue.");
         String session = request.getCookies().read(DashboardAuth.COOKIE);
@@ -113,7 +113,7 @@ final class Dashboard extends NanoHTTPD {
             if (method == Method.POST && path.equals("/api/ui-preferences"))
                 return json(Response.Status.OK, saveLanguages(body).toString());
             Object result;
-            if (legacy) result = motoRoute(path, method, body);
+            if (legacy) result = moduleRoute(path, method, body);
             else if (method == Method.GET) result = get(path, request.getParms());
             else if (method == Method.POST) result = post(path, body);
             else return error(Response.Status.METHOD_NOT_ALLOWED, "Méthode inconnue.");
@@ -147,31 +147,31 @@ final class Dashboard extends NanoHTTPD {
         if (!settings.commit()) throw new IllegalStateException("Impossible de sauvegarder les langues.");
         return Discord.obj("ok", true);
     }
-    private Object motoRoute(String path, Method method, JSONObject body) throws Exception {
+    private Object moduleRoute(String path, Method method, JSONObject body) throws Exception {
         if (method == Method.GET) {
-            if (path.startsWith("/api/configuration/")) return moto.configuration(path.substring(19), null, true);
+            if (path.startsWith("/api/configuration/")) return engine.configuration(path.substring(19), null, true);
             if (path.startsWith("/api/annonces/")) return announcements.get(path.substring(14));
-            if (path.equals("/api/connexions")) return moto.connections();
-            if (path.equals("/api/logs/mxrp-application") || path.equals("/api/logs/mxrp-ragdoll")) return Discord.obj("log", moto.log());
+            if (path.equals("/api/connexions")) return engine.connections();
+            if (path.equals("/api/logs/mxrp-application") || path.equals("/api/logs/mxrp-ragdoll")) return Discord.obj("log", engine.log());
             if (path.equals("/api/bots")) {
-                var engine = Discord.obj("name", "mxrp-application", "state", moto.running() ? "running" : "stopped",
+                var serviceStatus = Discord.obj("name", "mxrp-application", "state", engine.running() ? "running" : "stopped",
                     "boot", bot.prefs.getBoolean("boot", true), "tokenConfigured", !bot.token.isEmpty(),
-                    "discordInvite", moto.invite().optString("invite"));
-                return Discord.obj("bots", Discord.array(engine, moto.webhookStatus()));
+                    "discordInvite", engine.invite().optString("invite"));
+                return Discord.obj("bots", Discord.array(serviceStatus, engine.webhookStatus()));
             }
         }
         if (method == Method.POST) {
-            if (path.startsWith("/api/configuration/")) return moto.configuration(path.substring(19), body, true);
+            if (path.startsWith("/api/configuration/")) return engine.configuration(path.substring(19), body, true);
             if (path.equals("/api/annonces/publier")) return announcements.publish(body);
             if (path.equals("/api/annonces/modifier")) return announcements.edit(body);
             if (path.equals("/api/mxrp-token")) return post("/api/bot-token", body);
-            if (path.equals("/api/mxrp-webhook")) return moto.webhookEdit(body);
+            if (path.equals("/api/mxrp-webhook")) return engine.webhookEdit(body);
             if (path.equals("/api/bots") && body.optString("name").equals("mxrp-ragdoll")) {
-                moto.webhookAction(body.getString("action"));
+                engine.webhookAction(body.getString("action"));
                 return Discord.obj("ok", true);
             }
             if (path.equals("/api/bots") && body.optString("name").equals("mxrp-application")) {
-                moto.control(body.getString("action"));
+                engine.control(body.getString("action"));
                 return Discord.obj("ok", true);
             }
         }

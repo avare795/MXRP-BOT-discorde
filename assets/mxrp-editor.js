@@ -72,7 +72,7 @@
       status.textContent = uiText("Chargement…");
       timer = setTimeout(async () => {
         const path = kind.value === "user" ? `/api/member-search?guild=${guild}&q=${encodeURIComponent(query)}`
-          : `/moto/api/annonces/${kind.value === "role" ? "roles" : "salons"}/${guild}`;
+          : `/mxrp/api/annonces/${kind.value === "role" ? "roles" : "salons"}/${guild}`;
         try {
           const data = await request(path);
           if (current !== generation || server.value !== guild) return;
@@ -239,7 +239,7 @@
       serverStatus.textContent = guild ? "Chargement…" : "Choisissez d’abord un serveur.";
       if (!guild) return;
       try {
-        const response = await fetch(`/moto/api/annonces/emojis/${guild}`, {headers: botProfileHeaders});
+        const response = await fetch(`/mxrp/api/annonces/emojis/${guild}`, {headers: botProfileHeaders});
         if (current !== emojiRequest) return;
         if (!response.ok) throw new Error();
         const entries = await response.json();

@@ -13,7 +13,7 @@ $node = (New-Item -ItemType Directory -Force (Join-Path $stage 'runtime')).FullN
 $native = (New-Item -ItemType Directory -Force (Join-Path $stage 'native/lib')).FullName
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'package.json'),(Join-Path $PSScriptRoot 'package-lock.json') -Destination $node -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'modules') -Destination $node -Recurse -Force
-$runtime = Join-Path $stage 'moto-runtime.zip'
+$runtime = Join-Path $stage 'discord-runtime.zip'
 Push-Location $node
 try {
     & npm.cmd ci --ignore-scripts
@@ -38,7 +38,7 @@ foreach ($abi in $targets.Keys) {
     & (Join-Path $toolchain "bin/$($target[0])-clang++.cmd") '-std=c++17' '-O2' '-fPIE' '-pie' '-I' $includes (Join-Path $PSScriptRoot 'runner.cpp') '-L' $source '-lnode' '-o' (Join-Path $dest 'libmxrpnode.so')
     if ($LASTEXITCODE) { throw "Compilation du moteur Android $abi impossible." }
 }
-Write-Output "MotoNative=$native"
-Write-Output "MotoRuntime=$runtime"
+Write-Output "RuntimeNative=$native"
+Write-Output "RuntimeArchive=$runtime"
 
 

@@ -236,7 +236,7 @@ async function showLog(name) {
   activeLog = name;
   byId("journal-title").textContent = `Journal · ${name}`;
   byId("journal").hidden = false;
-  const {log} = await request(`/moto/api/logs/${name}`);
+  const {log} = await request(`/mxrp/api/logs/${name}`);
   if (activeLog === name) byId("log").textContent = log || "Aucune entrée.";
 }
 
@@ -289,7 +289,7 @@ function destinationForm(channel = null) {
     remove.addEventListener("click", () => {
       if (!window.confirm(`Retirer « ${channel.label} » des annonces ?`)) return;
       perform(async () => {
-        await request("/moto/api/mxrp-webhook", {id: channel.id, action: "remove"});
+        await request("/mxrp/api/mxrp-webhook", {id: channel.id, action: "remove"});
         await refresh();
         notice("Salon retiré.");
       });
@@ -300,7 +300,7 @@ function destinationForm(channel = null) {
   form.addEventListener("submit", event => {
     event.preventDefault();
     perform(async () => {
-      await request("/moto/api/mxrp-webhook", {
+      await request("/mxrp/api/mxrp-webhook", {
         id: channel?.id, label: name.value, url: webhook.value.trim(),
         mention: mention.value, role: role.input.value.trim(),
       });
@@ -337,7 +337,7 @@ function botCard(bot) {
       if (action === "logs") return showLog(bot.name);
       button.disabled = true;
       try {
-        await request("/moto/api/bots", {name: bot.name, action});
+        await request("/mxrp/api/bots", {name: bot.name, action});
         await refresh();
       } finally {
         button.disabled = (action === "start" && bot.state === "running") || (action === "stop" && bot.state === "stopped");
@@ -400,7 +400,7 @@ setInterval(() => {
 }, 8000);
 
 async function refresh() {
-  const {bots: services} = await request("/moto/api/bots");
+  const {bots: services} = await request("/mxrp/api/bots");
   const bots = services.filter(bot => bot.name === "mxrp-application");
   bots.sort((first, second) => {
     if (first.name === "mxrp-application") return -1;
@@ -416,7 +416,7 @@ async function refresh() {
 }
 
 async function load() {
-  const state = await request("/moto/api/session");
+  const state = await request("/mxrp/api/session");
   localDashboard = state.local;
   byId("device-power").hidden = !state.authenticated;
   byId("dashboard-shell").hidden = byId("logout").hidden = byId("account-controls").hidden =
@@ -458,13 +458,13 @@ async function perform(action) {
 login.querySelector("form").addEventListener("submit", event => {
   event.preventDefault();
   perform(async () => {
-    await request("/moto/api/login", {password: byId("password").value});
+    await request("/mxrp/api/login", {password: byId("password").value});
     byId("password").value = "";
     await load();
   });
 });
 byId("logout").addEventListener("click", () => perform(async () => {
-  await request("/moto/api/logout", {});
+  await request("/mxrp/api/logout", {});
   activeLog = null;
   byId("journal").hidden = true;
   byId("log").textContent = "";
@@ -600,7 +600,7 @@ async function refreshConnections() {
   const status = byId("connections-status");
   const list = byId("connections-list");
   try {
-    const {events, pid} = await request("/moto/api/connexions");
+    const {events, pid} = await request("/mxrp/api/connexions");
     if (section !== "host-settings" || byId("connections-view").hidden) return;
     const latest = events.findLast(item => item.pid === pid && ["connected", "disconnect", "reconnecting", "login_error", "start", "stop", "exit", "fatal"].includes(item.event));
     status.textContent = !pid ? "Processus MXRP non détecté." : latest?.event === "connected"
@@ -654,7 +654,7 @@ async function loadServerList(force = false) {
   serverListRequest = (async () => {
     const current = serverContext.value || sessionStorage.getItem(serverChoiceKey);
     try {
-      serverList = await request("/moto/api/annonces/serveurs");
+      serverList = await request("/mxrp/api/annonces/serveurs");
     } catch (error) {
       if (error.status === 401) throw error;
       serverList = [];
@@ -745,7 +745,7 @@ async function loadRoles() {
   options(roleSelect, guild ? "Chargement…" : "Choisissez d’abord un serveur", [], entry => entry.name);
   if (!guild) return;
   try {
-    const roles = await request(`/moto/api/annonces/roles/${guild}`);
+    const roles = await request(`/mxrp/api/annonces/roles/${guild}`);
     if (current !== roleRequest) return;
     options(roleSelect, roles.length ? "Choisir un rôle" : "Aucun rôle disponible", roles, entry => entry.name);
     roleSelect.disabled = !roles.length;
@@ -835,7 +835,7 @@ async function loadChannels() {
   }
   notice();
   try {
-    const channels = await request(`/moto/api/annonces/salons/${guild}`);
+    const channels = await request(`/mxrp/api/annonces/salons/${guild}`);
     if (current !== channelRequest) return;
     options(channelSelect, channels.length ? "Choisir un salon" : "Aucun salon accessible", channels,
       channelLabel);
@@ -920,7 +920,7 @@ extraGuild.addEventListener("change", async () => {
   options(extraChannel, guild ? "Chargement…" : "Choisir d’abord un serveur", [], channelLabel);
   if (!guild) return;
   try {
-    const channels = await request(`/moto/api/annonces/salons/${guild}`);
+    const channels = await request(`/mxrp/api/annonces/salons/${guild}`);
     if (current !== extraRequest) return;
     options(extraChannel, channels.length ? "Choisir un salon" : "Aucun salon accessible", channels, channelLabel);
     extraChannel.disabled = !channels.length;
@@ -989,7 +989,7 @@ async function loadPublishedMessage() {
   loadedMessage = "";
   byId("announcement-edit-content").hidden = true;
   try {
-    const result = await request("/moto/api/annonces/modifier", {url});
+    const result = await request("/mxrp/api/annonces/modifier", {url});
     if (input.value.trim() !== url) return;
     loadedMessage = url;
     byId("announcement-edit-text").value = result.message;
@@ -1014,7 +1014,7 @@ byId("announcement-edit-form").addEventListener("submit", async event => {
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    await request("/moto/api/annonces/modifier", {url, message: byId("announcement-edit-text").value});
+    await request("/mxrp/api/annonces/modifier", {url, message: byId("announcement-edit-text").value});
     status.textContent = "Message mis à jour dans Discord.";
   } catch (error) {
     status.textContent = error.message;
@@ -1066,7 +1066,7 @@ byId("announcement-form").addEventListener("submit", event => {
           for (const user of users) content = content.replaceAll(`<@${user}>`, "");
         }
         try {
-          const result = await request("/moto/api/annonces/publier", {
+          const result = await request("/mxrp/api/annonces/publier", {
             guild: target.guild, channel: target.channel, message: content, image, nonce: nonces.get(key),
             mentions: differentGuild ? {everyone: mentions.everyone} : mentions,
           });
@@ -1139,7 +1139,7 @@ giveawayForm.addEventListener("invalid", event => {
   const editor = event.target.closest("details");
   if (editor) editor.open = true;
 }, true);
-const giveawayPath = guild => `/moto/api/configuration/${guild}/giveaways`;
+const giveawayPath = guild => `/mxrp/api/configuration/${guild}/giveaways`;
 
 function renderGiveaways(entries) {
   byId("giveaway-list").replaceChildren(...entries.map(entry => {
@@ -1198,7 +1198,7 @@ async function loadGiveaways() {
   if (!guild) return;
   try {
     const [entries, rooms] = await Promise.all([request(giveawayPath(guild)),
-      request(`/moto/api/annonces/salons/${guild}`)]);
+      request(`/mxrp/api/annonces/salons/${guild}`)]);
     if (!current()) return;
     options(giveawayForm.elements.channel, uiText("Choisir un salon"), rooms.filter(room => room.type === 0), room => room.name);
     renderGiveaways(entries);

@@ -14,10 +14,10 @@ final class BotProfiles {
 
     private static final class Worker {
         final Discord bot;
-        final MotoEngine engine;
+        final DiscordEngine engine;
         final Dashboard api;
 
-        Worker(Discord bot, MotoEngine engine, Dashboard api) {
+        Worker(Discord bot, DiscordEngine engine, Dashboard api) {
             this.bot = bot;
             this.engine = engine;
             this.api = api;
@@ -85,7 +85,7 @@ final class BotProfiles {
         var settings = prefs(id);
         String token = settings.getString("token", "");
         var bot = new Discord(settings, token, false);
-        var engine = new MotoEngine(host, token, settings, id);
+        var engine = new DiscordEngine(host, token, settings, id);
         workers.put(id, new Worker(bot, engine, new Dashboard(host, bot, false, auth, engine, this, id)));
         bot.start();
         engine.start();

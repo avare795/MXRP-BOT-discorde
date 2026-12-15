@@ -10,7 +10,7 @@ import java.nio.file.*;
 import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
-final class MotoEngine {
+final class DiscordEngine {
     private static final String VERSION = "01621";
     private final Context app;
     private final android.content.SharedPreferences prefs;
@@ -22,10 +22,11 @@ final class MotoEngine {
     private boolean bridgeVerified;
     private String token;
     private volatile String status = "Préparation du moteur MXRP";
-    MotoEngine(Context app, String token, android.content.SharedPreferences prefs, String profile) {
+    DiscordEngine(Context app, String token, android.content.SharedPreferences prefs, String profile) {
         this.app = app;
         this.prefs = prefs;
         this.token = token;
+        // Keep the installed data path so existing Discord settings survive app updates.
         var shared = new File(app.getFilesDir(), "moto");
         home = BotProfiles.MAIN.equals(profile) ? shared : new File(app.getFilesDir(), "m-" + profile);
         runtime = new File(shared, "runtime-" + VERSION);
@@ -67,7 +68,7 @@ final class MotoEngine {
         if (installed.exists()) return;
         Files.createDirectories(runtime.toPath());
         String prefix = runtime.getCanonicalPath() + File.separator;
-        try (var zip = new ZipInputStream(app.getAssets().open("moto-runtime.zip"))) {
+        try (var zip = new ZipInputStream(app.getAssets().open("discord-runtime.zip"))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 File target = new File(runtime, entry.getName());
                 if (!target.getCanonicalPath().startsWith(prefix)) throw new IOException("Entrée de programme invalide");
@@ -102,21 +103,21 @@ final class MotoEngine {
             Files.move(staging.toPath(), tokenFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
             process = builder.start();
             bridgeVerified = false;
-            android.util.Log.i("MXRPHost", "Moteur Moto lancé");
+            android.util.Log.i("MXRPHost", "Moteur Discord lancé");
             status = token.isEmpty() ? "Jeton Discord à configurer" : "Moteur MXRP lancé";
             Process started = process;
             executor.schedule(() -> watch(started), 5, TimeUnit.SECONDS);
             }
         } catch (Exception e) {
             status = "Moteur MXRP indisponible";
-            android.util.Log.e("MXRPHost", "Impossible de lancer le moteur Moto", e);
+            android.util.Log.e("MXRPHost", "Impossible de lancer le moteur Discord", e);
             if (!closed) executor.schedule(this::launch, 30, TimeUnit.SECONDS);
         }
     }
     private synchronized void watch(Process started) {
         if (closed || process != started ) return;
         if (!started.isAlive()) {
-            android.util.Log.w("MXRPHost", "Moteur Moto arrêté, code " + started.exitValue());
+            android.util.Log.w("MXRPHost", "Moteur Discord arrêté, code " + started.exitValue());
             status = "Moteur MXRP • relance";
             executor.schedule(this::launch, 10, TimeUnit.SECONDS);
         } else {

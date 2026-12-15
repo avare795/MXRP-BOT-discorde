@@ -16,13 +16,13 @@ Dans **Connexions et paramètres**, lance **Rechercher et télécharger**, puis 
 
 ## Compiler sous Windows
 
-Le panneau est dans assets/, l’application Android dans java/ et les modules Discord dans moto/.
+Le panneau est dans assets/, l’application Android dans java/ et les modules Discord dans discord-runtime/.
 
 Utilise un JDK 21, Android SDK 35, Build Tools 35, NDK r27c et Node.js Mobile Android v18.20.4. Le dossier libs doit contenir NanoHTTPD 2.3.1, OkHttp 3.14.9 et Okio 1.17.2.
 
 ```powershell
-.\moto\prepare.ps1 -NodeMobile C:\Android\node-mobile -Ndk C:\Android\android-ndk-r27c -WorkingDirectory .\moto-build
-.\build.ps1 -PlatformJar C:\Android\platforms\android-35\android.jar -BuildTools C:\Android\build-tools\35.0.0 -Dependencies .\libs -SigningKey .\mxrp.p12 -Output .\MXRP.apk -MotoNative .\moto-build\native\lib -MotoRuntime .\moto-build\moto-runtime.zip
+.\discord-runtime\prepare.ps1 -NodeMobile C:\Android\node-mobile -Ndk C:\Android\android-ndk-r27c -WorkingDirectory .\discord-build
+.\build.ps1 -PlatformJar C:\Android\platforms\android-35\android.jar -BuildTools C:\Android\build-tools\35.0.0 -Dependencies .\libs -SigningKey .\mxrp.p12 -Output .\MXRP.apk -RuntimeNative .\discord-build\native\lib -RuntimeArchive .\discord-build\discord-runtime.zip
 ```
 
 Renseigne MXRP_SIGN_PASSWORD localement avant la compilation. Pour mettre à jour une installation existante, réutilise la même clé de signature. Les clés privées, jetons et données des bots restent hors du dépôt.

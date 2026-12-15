@@ -4,8 +4,8 @@ param(
     [Parameter(Mandatory)] [string] $Dependencies,
     [Parameter(Mandatory)] [string] $SigningKey,
     [Parameter(Mandatory)] [string] $Output,
-    [string] $MotoNative,
-    [string] $MotoRuntime
+    [string] $RuntimeNative,
+    [string] $RuntimeArchive
 )
 $ErrorActionPreference = 'Stop'
 if (-not $env:JAVA_HOME) { throw 'Set JAVA_HOME to a JDK such as 21.' }
@@ -37,16 +37,16 @@ Run-Tool (Join-Path $sdk 'aapt2.exe') @('link', '-o', $unsigned, '--manifest', (
 Push-Location $dex.FullName
 try { Run-Tool (Join-Path $sdk 'aapt.exe') @('add', $unsigned, 'classes.dex') }
 finally { Pop-Location }
-if ($MotoNative -and $MotoRuntime) {
+if ($RuntimeNative -and $RuntimeArchive) {
     $package = New-Item -ItemType Directory (Join-Path $build.FullName 'package')
-    $nativeFiles = @(Get-ChildItem -LiteralPath (Resolve-Path $MotoNative).Path -Recurse -Filter '*.so')
+    $nativeFiles = @(Get-ChildItem -LiteralPath (Resolve-Path $RuntimeNative).Path -Recurse -Filter '*.so')
     foreach ($file in $nativeFiles) {
         $abi = $file.Directory.Name
         $dir = New-Item -ItemType Directory -Force (Join-Path $package.FullName "lib/$abi")
         Copy-Item -LiteralPath $file.FullName -Destination $dir.FullName
     }
     $assetDir = New-Item -ItemType Directory (Join-Path $package.FullName 'assets')
-    $runtimePath = (Resolve-Path $MotoRuntime).Path
+    $runtimePath = (Resolve-Path $RuntimeArchive).Path
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $runtimePackage = [System.IO.Compression.ZipFile]::OpenRead($runtimePath)
     try {
@@ -59,16 +59,16 @@ if ($MotoNative -and $MotoRuntime) {
             try {
                 $sourceText = $reader.ReadToEnd()
                 if ($sourceText.Contains('\p{') -or $sourceText.Contains('\P{')) {
-                    throw "Module Android non transformé : $($entry.FullName). Relance moto/prepare.ps1."
+                    throw "Module Android non transformé : $($entry.FullName). Relance discord-runtime/prepare.ps1."
                 }
             } finally { $reader.Dispose() }
         }
     } finally { $runtimePackage.Dispose() }
-    Copy-Item -LiteralPath $runtimePath -Destination (Join-Path $assetDir.FullName 'moto-runtime.zip')
+    Copy-Item -LiteralPath $runtimePath -Destination (Join-Path $assetDir.FullName 'discord-runtime.zip')
     Push-Location $package.FullName
     try {
         $nativeEntries = @($nativeFiles | ForEach-Object { "lib/$($_.Directory.Name)/$($_.Name)" })
-        Run-Tool (Join-Path $sdk 'aapt.exe') (@('add', $unsigned, 'assets/moto-runtime.zip') + $nativeEntries)
+        Run-Tool (Join-Path $sdk 'aapt.exe') (@('add', $unsigned, 'assets/discord-runtime.zip') + $nativeEntries)
     } finally { Pop-Location }
 }
 Run-Tool (Join-Path $sdk 'zipalign.exe') @('-f', '4', $unsigned, $aligned)

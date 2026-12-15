@@ -16,9 +16,9 @@ final class Templates {
     private final Discord bot;
     private final TemplateSetup setup;
 
-    Templates(Discord bot, MotoEngine moto) {
+    Templates(Discord bot, DiscordEngine engine) {
         this.bot = bot;
-        setup = new TemplateSetup(bot, moto);
+        setup = new TemplateSetup(bot, engine);
     }
     JSONObject all() throws Exception {
         var items = new JSONObject(bot.prefs.getString("templates", "{}"));

@@ -16,7 +16,7 @@ public final class HostService extends Service {
     private Dashboard dashboard;
     private DashboardAuth auth;
     private Discord bot;
-    private MotoEngine moto;
+    private DiscordEngine engine;
     private BotProfiles profiles;
     private boolean lan;
     private PowerManager.WakeLock hostWakeLock;
@@ -69,13 +69,13 @@ public final class HostService extends Service {
                 var tls = new LocalTls();
                 if (auth == null) auth = new DashboardAuth(prefs);
                 profiles = new BotProfiles(this, prefs, auth);
-                moto = new MotoEngine(this, token, prefs, BotProfiles.MAIN);
-                dashboard = new Dashboard(this, bot, lan, auth, moto, profiles, BotProfiles.MAIN);
+                engine = new DiscordEngine(this, token, prefs, BotProfiles.MAIN);
+                dashboard = new Dashboard(this, bot, lan, auth, engine, profiles, BotProfiles.MAIN);
                 dashboard.makeSecure(tls.sockets, new String[]{"TLSv1.2"});
                 dashboard.start(5000, false);
                 fingerprint = tls.fingerprint;
                 bot.start();
-                moto.start();
+                engine.start();
                 profiles.startAll();
             }
             if (prefs.getBoolean("stayAwake", true)) {
@@ -97,7 +97,7 @@ public final class HostService extends Service {
     private void close() {
         if (dashboard != null) { dashboard.stop(); dashboard = null; }
         if (bot != null) { bot.shutdown(); bot = null; }
-        if (moto != null) { moto.close(); moto = null; }
+        if (engine != null) { engine.close(); engine = null; }
         if (profiles != null) { profiles.close(); profiles = null; }
     }
     private void releaseWakeLock() {

@@ -6,11 +6,11 @@ import okhttp3.*;
 import java.util.*;
 import java.util.regex.Pattern;
 
-final class MotoAnnouncements {
+final class Announcements {
     private static final Set<Integer> TYPES = new HashSet<>(Arrays.asList(0, 5, 10, 11, 12));
     private static final Pattern LINK = Pattern.compile("https://(?:(?:ptb|canary)\\.)?discord(?:app)?\\.com/channels/([0-9]{16,22})/([0-9]{16,22})/([0-9]{16,22})/?");
     private final Discord bot;
-    MotoAnnouncements(Discord bot) { this.bot = bot; }
+    Announcements(Discord bot) { this.bot = bot; }
 
     Object get(String route) throws Exception {
         if (route.equals("serveurs")) return bot.token.isEmpty() ? Discord.array() : bot.guilds().getJSONArray("guilds");

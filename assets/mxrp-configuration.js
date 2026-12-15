@@ -222,7 +222,7 @@
     if (!guild || !settings) return;
     const paused = !settings.ticketAvailability?.paused;
     if (paused && !window.confirm("Mettre en pause l’ouverture de nouveaux tickets sur ce serveur ?")) return;
-    const saved = await request(`/moto/api/configuration/${guild}/tickets`, {action: "availability", paused});
+    const saved = await request(`/mxrp/api/configuration/${guild}/tickets`, {action: "availability", paused});
     if (guild !== server.value) return;
     settings.ticketAvailability = saved;
     ticketAvailability();
@@ -345,7 +345,7 @@
         const destination = channel.value;
         channel.disabled = save.disabled = true;
         try {
-          const result = await request("/moto/api/configuration/" + guild + "/social", {
+          const result = await request("/mxrp/api/configuration/" + guild + "/social", {
             id: source.id, platform: source.platform, account: source.account, label: source.label,
             enabled: source.enabled, channel: destination,
           });
@@ -465,7 +465,7 @@
       if (acceptance) payload.confirmAcceptance = true;
       button.disabled = true;
       try {
-        await request(`/moto/api/configuration/${guild}/${type}`, payload);
+        await request(`/mxrp/api/configuration/${guild}/${type}`, payload);
         if (guild !== server.value) return;
         await loadSettings();
         notice("Message supprimé sur Discord.");
@@ -697,7 +697,7 @@
     const panel = editingRolePanel;
     selfRoleFeedback(panel ? "Modification dans Discord…" : "Publication dans Discord…");
     try {
-      const panels = await request(`/moto/api/configuration/${guild}/self-roles`, {channel, text, choices, panel});
+      const panels = await request(`/mxrp/api/configuration/${guild}/self-roles`, {channel, text, choices, panel});
       if (guild !== server.value) return;
       settings.selfRoles = panels;
       selfRoleFields(panels, panel);
@@ -899,7 +899,7 @@
         else if (input) rules[key].values = lines(input.value);
       }
       const users = automodUsers();
-      const config = await request(`/moto/api/configuration/${guild}/automod`, {
+      const config = await request(`/mxrp/api/configuration/${guild}/automod`, {
         enabled: select(automodForm, "enabled").checked, rules,
         users, channels: automodChannels.values(), roles: automodRoles.values(),
       });
@@ -930,7 +930,7 @@
       const newTrap = enabled && (!settings.honeypot?.enabled || channel !== settings.honeypot.channel);
       const newFilter = imageEnabled && !settings.honeypot?.imageEnabled;
       if ((newTrap || newFilter) && !window.confirm("Activer la suppression des messages des 3 dernières heures et l’expulsion automatique pour cette protection ?")) return;
-      const result = await request(`/moto/api/configuration/${guild}/honeypot`, {channel, enabled, imageEnabled, create});
+      const result = await request(`/mxrp/api/configuration/${guild}/honeypot`, {channel, enabled, imageEnabled, create});
       if (guild !== server.value) return;
       settings.honeypot = result;
       if (create) await loadSettings();
@@ -1016,7 +1016,7 @@
     button.disabled = true;
     statsFeedback("Mise à jour du compteur…");
     try {
-      const result = await request(`/moto/api/configuration/${guild}/stats`, payload);
+      const result = await request(`/mxrp/api/configuration/${guild}/stats`, payload);
       if (guild !== server.value) return;
       settings.stats = result;
       statsFields();
@@ -1068,7 +1068,7 @@
       const lobby = select(tempVoiceForm, "lobby").value;
       const create = enabled && lobby === "create";
       if (create && !window.confirm("Créer le salon vocal d’entrée sur ce serveur Discord ?")) return;
-      const result = await request(`/moto/api/configuration/${guild}/temp-voice`, {enabled, lobby, create});
+      const result = await request(`/mxrp/api/configuration/${guild}/temp-voice`, {enabled, lobby, create});
       if (guild !== server.value) return;
       settings.tempVoice = result;
       if (create) settings.voiceChannels.push({id: result.lobby, name: "➕ Créer un vocal"});
@@ -1098,7 +1098,7 @@
     }
     showModuleState(view, "Chargement des réglages…");
     try {
-      const next = await request(`/moto/api/configuration/${guild}`);
+      const next = await request(`/mxrp/api/configuration/${guild}`);
       if (sequence !== settingsRequest || guild !== server.value || view !== moduleViews[section]) return;
       settings = {...next, channels: next.channels || [], categories: next.categories || [], roles: next.roles || [],
         panels: next.panels || [], selfRoles: next.selfRoles || [], social: next.social || []};
@@ -1150,7 +1150,7 @@
       if (!name || !values.channel) throw new Error("Choisissez un salon pour le panneau.");
       const access = `\n\n${values.adminRoles.length} rôle(s) admin. Rôles lecteurs associés à ${values.motifRoles?.filter(ids => ids.length).length || 0} motif(s).`;
       if (!window.confirm(`${values.panel ? "Mettre à jour" : "Publier"} le panneau dans #${name} ?${access}`)) return;
-      const result = await request(`/moto/api/configuration/${guild}/tickets`, values);
+      const result = await request(`/mxrp/api/configuration/${guild}/tickets`, values);
       if (guild !== server.value) return;
       await loadSettings(result.id);
       notice(values.panel ? "Panneau mis à jour." : "Panneau publié sur Discord.");
@@ -1166,7 +1166,7 @@
     perform(async () => {
       const guild = server.value;
       if (!guild || !settings?.members) return;
-      const saved = await request(`/moto/api/configuration/${guild}/members`, {
+      const saved = await request(`/mxrp/api/configuration/${guild}/members`, {
         action: "captcha", captcha: enabled,
       });
       if (guild !== server.value || section !== "honeypot") return;
@@ -1186,7 +1186,7 @@
       }]));
       payload.arrivalRoles = arrivalRolePicker.values();
       payload.arrivalPingChannels = arrivalPingPicker.values();
-      const saved = await request(`/moto/api/configuration/${guild}/members`, payload);
+      const saved = await request(`/mxrp/api/configuration/${guild}/members`, payload);
       if (guild !== server.value) return;
       settings.members = saved;
       memberFields(saved);
@@ -1205,7 +1205,7 @@
           key, {enabled: fields.enabled.checked, channel: fields.channel.value},
         ])),
       };
-      const saved = await request(`/moto/api/configuration/${guild}/logs`, payload);
+      const saved = await request(`/mxrp/api/configuration/${guild}/logs`, payload);
       if (guild !== server.value) return;
       settings.logs = saved;
       logFields(saved);
@@ -1217,7 +1217,7 @@
     const guild = server.value;
     const source = socialEditing;
     if (!source || !window.confirm(`Arrêter le suivi de « ${source.label} » ?`)) return;
-    const result = await request(`/moto/api/configuration/${guild}/social`, {id: source.id, action: "remove"});
+    const result = await request(`/mxrp/api/configuration/${guild}/social`, {id: source.id, action: "remove"});
     if (guild !== server.value) return;
     settings.social = result;
     socialFields(result);
@@ -1234,7 +1234,7 @@
         .filter(([, value]) => value));
       const body = {id: socialEditing?.id, platform, credentials, enabled: select(socialForm, "enabled").checked};
       for (const key of ["channel", "account", "label"]) body[key] = select(socialForm, key).value;
-      const result = await request(`/moto/api/configuration/${guild}/social`, body);
+      const result = await request(`/mxrp/api/configuration/${guild}/social`, body);
       if (guild !== server.value) return;
       settings.social = result;
       const saved = body.id ? result.find(source => source.id === body.id) : result.at(-1);

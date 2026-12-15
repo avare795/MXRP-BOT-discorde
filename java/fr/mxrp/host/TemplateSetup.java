@@ -20,8 +20,8 @@ final class TemplateSetup {
     private static final String LOG_MEMBERS = "👥・logs-membres", LOG_ACTIVITY = "💬・logs-activite",
         LOG_VOICE = "🎙・logs-vocaux", LOG_SERVER = "⚙・logs-serveur";
     private final Discord bot;
-    private final MotoEngine moto;
-    TemplateSetup(Discord bot, MotoEngine moto) { this.bot = bot; this.moto = moto; }
+    private final DiscordEngine engine;
+    TemplateSetup(Discord bot, DiscordEngine engine) { this.bot = bot; this.engine = engine; }
     private static JSONArray a(Object... fields) { return Discord.array(fields); }
 
     private static JSONObject category(String name, String previous, String role, JSONArray text, JSONArray voice) throws JSONException {
@@ -233,14 +233,14 @@ final class TemplateSetup {
     }
 
     private void configureModule(String guild, String module, String title, JSONObject settings, List<String> issues) {
-        try { moto.configuration(guild + "/" + module, settings, true); }
+        try { engine.configuration(guild + "/" + module, settings, true); }
         catch (Exception error) { issues.add(title + " : " + error.getMessage()); }
     }
 
-    void check(String guild) throws Exception { moto.configuration(guild + "/ready", null, true); }
+    void check(String guild) throws Exception { engine.configuration(guild + "/ready", null, true); }
 
     void checkWelcome(String guild) throws Exception {
-        var settings = (JSONObject)moto.configuration(guild + "/members", null, true);
+        var settings = (JSONObject)engine.configuration(guild + "/members", null, true);
         if (!settings.optBoolean("available"))
             throw new IllegalArgumentException("Active Server Members Intent dans le portail Discord pour envoyer les messages de bienvenue.");
     }
@@ -259,7 +259,7 @@ final class TemplateSetup {
             String id = channels.get("📌 BIENVENUE/" + name);
             if (id != null) protectedChannels.put(id);
         }
-        var saved = (JSONObject)moto.configuration(guild + "/members", Discord.obj("action", "template-welcome", "reactionLocks", protectedChannels,
+        var saved = (JSONObject)engine.configuration(guild + "/members", Discord.obj("action", "template-welcome", "reactionLocks", protectedChannels,
             "welcome", Discord.obj("enabled", true, "channel", channel, "message", message, "card", true)), true);
         var welcome = saved.optJSONObject("welcome");
         if (welcome == null || !welcome.optBoolean("card") || !welcome.optBoolean("enabled") || !channel.equals(welcome.optString("channel")))
@@ -280,7 +280,7 @@ final class TemplateSetup {
         String oldRules = bot.prefs.getString("model-rules:" + guild + ":" + key + ":" + channel, "");
         String acceptanceKey = Templates.digest("rules-acceptance:" + key).substring(0, 30).toLowerCase(java.util.Locale.ROOT).replace('_', '-');
         var choices = a(Discord.obj("role", roles.get(cfg.getString("entryRole")), "label", english(cfg) ? "I accept the rules" : "J’accepte le règlement", "emoji", "✅"));
-        var result = (JSONArray)moto.configuration(guild + "/self-roles", Discord.obj("channel", channel,
+        var result = (JSONArray)engine.configuration(guild + "/self-roles", Discord.obj("channel", channel,
             "templateKey", acceptanceKey, "acceptance", true, "replaceMessage", oldRules,
             "text", cfg.getString("rulesMessage"), "choices", choices), true);
         boolean found = false;
@@ -292,7 +292,7 @@ final class TemplateSetup {
             }
         }
         if (!found) throw new IllegalArgumentException("La publication du règlement n’a pas été confirmée.");
-        moto.configuration(guild + "/self-roles", Discord.obj("action", "retire-template", "templateKey", key), true);
+        engine.configuration(guild + "/self-roles", Discord.obj("action", "retire-template", "templateKey", key), true);
     }
     void finish(String guild, String key, JSONObject cfg, Map<String, String> roles, Map<String, String> channels,
                 Map<String, JSONObject> categories, boolean publish, JSONArray report) throws Exception {
@@ -303,7 +303,7 @@ final class TemplateSetup {
         bot.syncCommandStaff(guild, staff);
         bot.prefs.edit().putString("alerts:" + guild, mod).putString("staff:" + guild, staff).putString("tickets:" + guild, open).apply();
         if (!publish) return;
-        var panel = (JSONObject)moto.configuration(guild + "/tickets", Discord.obj("templateKey", key,
+        var panel = (JSONObject)engine.configuration(guild + "/tickets", Discord.obj("templateKey", key,
             "channel", destination(channels, cfg, "ticketPanel"), "category", open,
             "archive", categories.get(cfg.getString("ticketArchive")).getString("id"), "adminRoles", a(staff),
             "mode", "menu", "message", cfg.getString("ticketMessage"),
@@ -327,7 +327,7 @@ final class TemplateSetup {
         for (String role : Templates.names(cfg.getJSONArray("selfRoles"), 10, false))
             choices.put(Discord.obj("role", roles.get(role), "label", role));
         String target = destination(channels, cfg, "rolePanel");
-        var panels = (JSONArray)moto.configuration(guild + "/self-roles", Discord.obj("templateKey", key,
+        var panels = (JSONArray)engine.configuration(guild + "/self-roles", Discord.obj("templateKey", key,
             "channel", target, "text", english(cfg) ? "**Choose your roles**\nSelect a button to receive the role." : "**Choisis tes rôles**\nClique sur un bouton pour obtenir le rôle associé.",
             "choices", choices), true);
         for (int i = 0; i < panels.length(); i++) {
