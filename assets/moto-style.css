@@ -970,3 +970,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .home-shortcut-grid button:hover { border-color: var(--accent); }
 .home-shortcut-grid small { color: var(--muted); line-height: 1.4; }
+
+@media (max-width: 760px) {
+  .page-header { padding-top: .75rem; }
+  .template-workspace { gap: .6rem; }
+  .template-workspace .template-library,
+  .template-workspace .template-deploy { padding: .6rem .8rem; }
+  .template-library-actions { margin-top: .4rem; }
+}
