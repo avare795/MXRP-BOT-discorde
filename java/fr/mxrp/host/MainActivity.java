@@ -20,7 +20,6 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private Button updateButton;
     private File pendingInstall;
-    private EditText token;
     private CheckBox lan, boot, stayAwake;
     private TextView status;
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -56,6 +55,13 @@ public final class MainActivity extends Activity {
         title.setText("MXRP BOT discorde");
         title.setTextSize(34);
         page.addView(title);
+        try {
+            var version = new TextView(this);
+            version.setText("Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+            page.addView(version);
+        } catch (PackageManager.NameNotFoundException e) {
+            android.util.Log.w("MXRPHost", "Version installée introuvable", e);
+        }
         var password = new EditText(this);
         password.setSingleLine();
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -78,12 +84,6 @@ public final class MainActivity extends Activity {
         status.setTextSize(16);
         status.setTextIsSelectable(true);
         status.setPadding(0, inset, 0, inset);
-        token = new EditText(this);
-        token.setSingleLine();
-        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        token.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        token.setHint(prefs.contains("token") ? "Jeton enregistré • saisir pour remplacer" : "Jeton du bot Discord");
-        page.addView(token, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         lan = new CheckBox(this);
         lan.setText("Autoriser l’accès PC sur le réseau local de confiance");
         lan.setChecked(prefs.getBoolean("lan", false));
@@ -96,27 +96,7 @@ public final class MainActivity extends Activity {
         stayAwake.setText("Maintenir l’hébergement actif écran éteint");
         stayAwake.setChecked(prefs.getBoolean("stayAwake", true));
         page.addView(stayAwake);
-        button(page, "Enregistrer et démarrer", () -> {
-            String secret = token.getText().toString().trim();
-            try {
-                if (!secret.isEmpty()) secret = BotToken.fromClipboard(secret);
-            } catch (IllegalArgumentException error) {
-                token.setError(error.getMessage());
-                return;
-            }
-            String stored = prefs.getString("token", "");
-            if (stored.isEmpty() || secret.isEmpty() || secret.equals(stored)) {
-                saveHostOptions(stored.isEmpty() ? secret : "");
-                return;
-            }
-            String replacement = secret;
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("Remplacer le jeton enregistré ?")
-                .setMessage(prefs.getString("verifiedBotName", "Bot principal"))
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Vérifier et remplacer", (dialog, chosen) -> verifyReplacement(stored, replacement))
-                .show();
-        });
+        button(page, "Enregistrer et démarrer", this::saveHostOptions);
         page.addView(status);
         button(page, "Modifier l’adresse IP Wi-Fi", this::openWifiSettings);
         button(page, "Ouvrir le tableau de bord", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
@@ -274,39 +254,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void verifyReplacement(String stored, String replacement) {
-        token.setEnabled(false);
-        new Thread(() -> {
-            try {
-                var identity = Discord.verifyToken(replacement);
-                runOnUiThread(() -> {
-                    token.setEnabled(true);
-                    try {
-                        synchronized (prefs) {
-                            if (!stored.equals(prefs.getString("token", "")))
-                                throw new IllegalArgumentException("Le jeton a changé. Recommence le remplacement.");
-                            BotToken.requireSameBot(prefs.getString("verifiedBotId", ""), stored, identity.optString("id"));
-                            saveHostOptions(replacement);
-                        }
-                    } catch (IllegalArgumentException error) { token.setError(error.getMessage()); }
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> {
-                    token.setEnabled(true);
-                    token.setError(error instanceof Discord.Error ? error.getMessage() : "Impossible de vérifier le jeton auprès de Discord.");
-                });
-            }
-        }, "mxrp-token-verification").start();
-    }
-
-    private void saveHostOptions(String secret) {
-        var edit = prefs.edit().putBoolean("lan", lan.isChecked()).putBoolean("boot", boot.isChecked())
-            .putBoolean("stayAwake", stayAwake.isChecked()).putBoolean("running", true);
-        if (!secret.isEmpty()) edit.putString("token", secret)
-            .remove("verifiedBotId").remove("verifiedBotName").remove("verifiedBotAvatar");
-        edit.apply();
-        token.setText("");
-        token.setHint(prefs.contains("token") ? "Jeton enregistré • saisir pour remplacer" : "Jeton du bot Discord");
+    private void saveHostOptions() {
+        prefs.edit().putBoolean("lan", lan.isChecked()).putBoolean("boot", boot.isChecked())
+            .putBoolean("stayAwake", stayAwake.isChecked()).putBoolean("running", true).apply();
         startForegroundService(new Intent(this, HostService.class));
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
