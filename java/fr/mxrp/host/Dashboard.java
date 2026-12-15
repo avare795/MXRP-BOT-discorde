@@ -88,7 +88,7 @@ final class Dashboard extends NanoHTTPD {
         try {
             String selected = request.getHeaders().getOrDefault("x-mxrp-bot", BotProfiles.MAIN);
             if (BotProfiles.MAIN.equals(profile) && allowed && !BotProfiles.MAIN.equals(selected) &&
-                !path.equals("/api/device-power") && !path.equals("/api/bot-profiles") && !path.equals("/api/ui-preferences") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
+                !path.equals("/api/device-power") && !path.equals("/api/device-update") && !path.equals("/api/bot-profiles") && !path.equals("/api/ui-preferences") && !path.equals("/api/session") && !path.equals("/api/logout") && !login)
                 return profiles.api(selected).handle(request);
             JSONObject body = new JSONObject();
             if (method == Method.POST) {
@@ -203,6 +203,7 @@ final class Dashboard extends NanoHTTPD {
 
     private Object get(String path, Map<String, String> query) throws Exception {
         switch (path) {
+            case "/api/device-update": return DeviceUpdate.status(app);
             case "/api/device-power": return devicePower();
             case "/api/bot-profiles": return profiles.list();
             case "/api/status":
@@ -222,6 +223,10 @@ final class Dashboard extends NanoHTTPD {
         }
     }
     private Object post(String path, JSONObject body) throws Exception {
+        if (path.equals("/api/device-update")) {
+            if (body.has("token")) GithubUpdate.saveToken(app, body.getString("token").trim());
+            return DeviceUpdate.start(app);
+        }
         if (path.equals("/api/bot-profiles")) {
             String secret = BotToken.fromClipboard(body.getString("token"));
             return profiles.add(secret, Discord.verifyToken(secret));

@@ -3,7 +3,6 @@ package fr.mxrp.host;
 import android.Manifest;
 import android.app.Activity;
 import android.content.*;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import java.io.*;
 import android.net.Uri;
@@ -122,13 +121,7 @@ public final class MainActivity extends Activity {
         button(page, "Ouvrir le tableau de bord", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
         updateButton = new Button(this);
         updateButton.setText("Mettre à jour MXRP");
-        updateButton.setOnClickListener(view -> new android.app.AlertDialog.Builder(this)
-            .setTitle("Mettre à jour MXRP")
-            .setMessage("MXRP peut télécharger la dernière version de son dépôt GitHub privé. Android confirme ensuite l’installation.")
-            .setNeutralButton("Accès GitHub", (dialog, button) -> configureGithub())
-            .setNegativeButton("Choisir un APK", (dialog, button) -> chooseUpdate())
-            .setPositiveButton("Rechercher la mise à jour", (dialog, button) -> downloadUpdate())
-            .show());
+        updateButton.setOnClickListener(view -> openUpdateMenu());
         page.addView(updateButton);
         button(page, "Arrêter l’hébergement", () -> {
             prefs.edit().putBoolean("running", false).apply();
@@ -138,7 +131,38 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         button(page, "Paramètres Android de l’application", () ->
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        openPreparedFromNotification(getIntent());
     }
+
+    private void openUpdateMenu() {
+        File prepared = DeviceUpdate.prepared(this);
+        if (prepared != null) {
+            launchInstaller(prepared);
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Mettre à jour MXRP")
+            .setMessage("MXRP peut télécharger la dernière version de son dépôt GitHub privé. Android confirme ensuite l’installation.")
+            .setNeutralButton("Accès GitHub", (dialog, button) -> configureGithub())
+            .setNegativeButton("Choisir un APK", (dialog, button) -> chooseUpdate())
+            .setPositiveButton("Rechercher la mise à jour", (dialog, button) -> downloadUpdate())
+            .show();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openPreparedFromNotification(intent);
+    }
+
+    private void openPreparedFromNotification(Intent intent) {
+        File apk = DeviceUpdate.prepared(this);
+        String name = intent.getStringExtra(DeviceUpdate.INSTALL_EXTRA);
+        if (apk != null && apk.getName().equals(name)) {
+            intent.removeExtra(DeviceUpdate.INSTALL_EXTRA);
+            launchInstaller(apk);
+        }
+    }
+
     private void configureGithub() {
         var input = new EditText(this);
         input.setSingleLine();
@@ -194,10 +218,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private static long versionCode(PackageInfo info) {
-        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-    }
-
     private void prepareUpdate(Uri selected) {
         updateButton.setEnabled(false);
         new Thread(() -> {
@@ -228,14 +248,7 @@ public final class MainActivity extends Activity {
                         GithubUpdate.copy(source, output, GithubUpdate.MAX_APK);
                     }
                 }
-                var candidate = manager.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNATURES);
-                if (candidate == null || !getPackageName().equals(candidate.packageName))
-                    throw new IllegalArgumentException("Ce fichier n’est pas un APK MXRP.");
-                if (candidate.signatures == null || installed.signatures == null ||
-                    !new HashSet<>(Arrays.asList(candidate.signatures)).equals(new HashSet<>(Arrays.asList(installed.signatures))))
-                    throw new IllegalArgumentException("La signature de cet APK ne correspond pas à MXRP.");
-                if (versionCode(candidate) <= versionCode(installed))
-                    throw new IllegalArgumentException("Cet APK n’est pas plus récent que la version installée.");
+                var candidate = DeviceUpdate.validate(this, apk);
                 runOnUiThread(() -> {
                     updateButton.setEnabled(true);
                     if (isFinishing() || isDestroyed()) return;

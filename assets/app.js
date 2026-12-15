@@ -116,6 +116,7 @@ async function connect() {
   const info = await state();
   if (nativeView === 'models') await loadTemplates();
   if (nativeView === 'host-settings') {
+    void loadDeviceUpdate();
     byId('invite').hidden = !info.invite;
     if (info.invite) byId('invite').href = info.invite;
     else byId('invite').removeAttribute('href');
@@ -520,6 +521,39 @@ form('automod', async () => {
   await post('automod', { mentions: +byId('mentions').value, invites: byId('invites').checked, keywords: byId('keywords').value });
   await loadDetails();
   return 'Règles AutoMod appliquées.';
+});
+let updatePoll;
+const updateStatus = byId('device-update-status');
+function renderDeviceUpdate(state) {
+  clearTimeout(updatePoll);
+  const check = byId('device-update-check');
+  check.disabled = state.running;
+  updateStatus.textContent = state.ready
+    ? 'Version ' + state.version + ' prête. Touche la notification sur le téléphone ou ouvre MXRP → Mettre à jour MXRP.'
+    : state.message || (state.configured ? 'Accès GitHub enregistré.' : 'Configure l’accès au dépôt privé GitHub.');
+  if (state.running && nativeView === 'host-settings') updatePoll = setTimeout(loadDeviceUpdate, 2500);
+}
+async function loadDeviceUpdate() {
+  try { renderDeviceUpdate(await api('device-update')); }
+  catch (error) { updateStatus.textContent = error.message; }
+}
+async function startDeviceUpdate(body) {
+  const check = byId('device-update-check');
+  check.disabled = true;
+  updateStatus.textContent = 'Démarrage…';
+  try { renderDeviceUpdate(await api('device-update', body)); }
+  catch (error) {
+    check.disabled = false;
+    updateStatus.textContent = error.message;
+  }
+}
+byId('device-update-check').onclick = () => startDeviceUpdate({});
+byId('device-update-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const field = byId('device-update-token');
+  const token = field.value.trim();
+  field.value = '';
+  void startDeviceUpdate({token});
 });
 byId('commands').onclick = () => run(async () => { await post('commands', {}); return 'Commandes publiées sur ce serveur.'; });
 byId('templates').onchange = preview;
