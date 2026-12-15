@@ -1,4 +1,4 @@
-MXRP BOT discorde 0.16.23 — Discord
+MXRP BOT discorde 0.16.24 — Discord
 
 OUVRIR LE TABLEAU DE BORD SUR LE PC
 1. À la fin de l’installation, touche Ouvrir. Android lance alors MXRP BOT discorde et le serveur HTTPS démarre automatiquement, même si tu n’as pas encore de jeton. L’accès sur le réseau local et la reprise après redémarrage sont activés par défaut.
@@ -47,4 +47,4 @@ L’APK fourni est signé avec une clé de développement locale. Une recompilat
 
 
 
-Mise à jour : ouvre MXRP et touche « Mettre à jour MXRP », puis « Ouvrir GitHub ». Télécharge l’APK de la release, reviens dans MXRP, choisis l’APK et confirme dans Android. Mets à jour l’installation existante pour conserver les données locales.
+Mise à jour : ouvre MXRP et touche « Mettre à jour MXRP », puis « Rechercher la mise à jour ». Lors de la première utilisation, configure un jeton GitHub à permissions fines, limité au dépôt MXRP-BOT-discorde et à Contents en lecture. MXRP télécharge et vérifie l’APK avant la confirmation Android. Mets à jour l’installation existante pour conserver les données locales.
