@@ -118,6 +118,7 @@ public final class MainActivity extends Activity {
                 .show();
         });
         page.addView(status);
+        button(page, "Modifier l’adresse IP Wi-Fi", this::openWifiSettings);
         button(page, "Ouvrir le tableau de bord", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
         updateButton = new Button(this);
         updateButton.setText("Mettre à jour MXRP");
@@ -132,6 +133,14 @@ public final class MainActivity extends Activity {
         button(page, "Paramètres Android de l’application", () ->
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         openPreparedFromNotification(getIntent());
+    }
+
+    private void openWifiSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Ouvre Wi-Fi depuis les paramètres Android.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openUpdateMenu() {

@@ -14,6 +14,8 @@ To update an existing server, open the MX Bikes templates section, choose the se
 
 Install MXRP on each phone and write down the HTTPS address shown in the app. Each phone uses its own IP address on port 8765 and stores its own bots and settings. On the dashboard home page, add shortcuts to your other dashboards in the MXRP phones section. To keep the addresses stable, reserve each phone's IP address in your router's DHCP settings.
 
+Use the Wi-Fi IP button in the Android app to open the phone's Wi-Fi settings. Edit the connected network and select a static IP if you want to set the address manually. Back in MXRP, look for the updated dashboard URL.
+
 ## Update MXRP
 
 In the dashboard's connections and settings section, check for updates and download the latest APK. Confirm the installation on the phone. MXRP validates the APK's integrity and signature. Installing the update over the existing app preserves your bots and settings.
