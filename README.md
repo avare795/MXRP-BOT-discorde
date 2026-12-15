@@ -10,6 +10,10 @@ Application Android pour héberger plusieurs bots Discord et administrer leurs s
 
 Pour modifier un serveur existant, utilise **Modèles MX Bikes → Mettre à jour le serveur** et vérifie l’aperçu. Les catégories et compteurs existants restent en place, et les éléments du modèle à mettre à jour sont indiqués.
 
+## Héberger des bots sur plusieurs téléphones
+
+Installe MXRP sur chaque téléphone et relève l’adresse HTTPS affichée dans l’application. Chaque téléphone utilise sa propre adresse IP sur le port 8765 et garde ses bots et réglages. Dans **Accueil → Téléphones MXRP**, ajoute les adresses des autres panneaux pour y accéder depuis le même navigateur. Pour stabiliser une adresse, réserve celle du téléphone dans les réglages DHCP de ton routeur.
+
 ## Mettre à jour MXRP
 
 Dans **Connexions et paramètres**, lance **Rechercher et télécharger**, puis confirme l’installation sur le téléphone. MXRP vérifie l’intégrité et la signature de l’APK. L’installation par-dessus l’application existante conserve les bots et les réglages.

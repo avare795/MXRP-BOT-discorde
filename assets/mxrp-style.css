@@ -978,3 +978,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .template-workspace .template-deploy { padding: .6rem .8rem; }
   .template-library-actions { margin-top: .4rem; }
 }
+
+.home-host-form, .home-host-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+}
+.home-host-form label { flex: 1 1 12rem; }
+.home-host-row { align-items: center; justify-content: space-between; padding-block: .4rem; }
+.home-host-row a { overflow-wrap: anywhere; }

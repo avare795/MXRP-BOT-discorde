@@ -155,6 +155,79 @@ byId("brand-home").addEventListener("click", event => {
   event.preventDefault();
   goHome();
 });
+const hostDirectoryKey = "mxrp.dashboard.hosts";
+let savedHosts = [];
+try {
+  const storedHosts = JSON.parse(localStorage.getItem(hostDirectoryKey) || "[]");
+  if (Array.isArray(storedHosts)) savedHosts = storedHosts;
+} catch {
+  // The dashboard still opens when browser storage is unavailable.
+}
+
+function localHostOrigin(value) {
+  const match = /^(?:https:\/\/)?((?:\d{1,3}\.){3}\d{1,3})(?::8765)?\/?$/i.exec(value.trim());
+  if (!match) return "";
+  const parts = match[1].split(".").map(Number);
+  const [first, second] = parts;
+  const privateNetwork = first === 10 || (first === 172 && second >= 16 && second <= 31)
+    || (first === 192 && second === 168);
+  return privateNetwork && parts.every(part => part <= 255)
+    ? `https://${parts.join(".")}:8765` : "";
+}
+
+function renderHostDirectory() {
+  byId("home-host-current").textContent = location.origin;
+  const rows = savedHosts.flatMap(host => {
+    if (typeof host?.name !== "string" || typeof host.origin !== "string"
+      || localHostOrigin(host.origin) !== host.origin) return [];
+    const row = element("li", "", "home-host-row");
+    const link = element("a", `${host.name} · ${host.origin}`);
+    link.href = host.origin;
+    const remove = element("button", "Retirer", "quiet");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Retirer ${host.name}`);
+    remove.onclick = () => storeHostDirectory(savedHosts.filter(item => item !== host));
+    row.append(link, remove);
+    return [row];
+  });
+  byId("home-host-list").replaceChildren(...rows);
+}
+
+function hostFeedback(message) {
+  const feedback = byId("home-host-feedback");
+  feedback.textContent = message;
+  feedback.hidden = !message;
+}
+
+function storeHostDirectory(hosts) {
+  try {
+    localStorage.setItem(hostDirectoryKey, JSON.stringify(hosts));
+  } catch {
+    hostFeedback("Le navigateur ne permet pas d’enregistrer ce raccourci.");
+    return false;
+  }
+  savedHosts = hosts;
+  hostFeedback("");
+  renderHostDirectory();
+  return true;
+}
+
+byId("home-host-form").onsubmit = event => {
+  event.preventDefault();
+  const name = byId("home-host-name").value.trim();
+  const origin = localHostOrigin(byId("home-host-address").value);
+  if (!name || !origin) {
+    hostFeedback("Saisis un nom et une adresse IPv4 locale avec le port 8765.");
+    return;
+  }
+  if (origin === location.origin || savedHosts.some(host => host?.origin === origin)) {
+    hostFeedback("Cette adresse est déjà présente.");
+    return;
+  }
+  if (storeHostDirectory([...savedHosts, {name, origin}])) event.currentTarget.reset();
+};
+renderHostDirectory();
+
 byId("home-logout").onclick = () => byId("logout").click();
 document.querySelectorAll("[data-open-module]").forEach(button => {
   button.onclick = () => byId(button.dataset.openModule).click();

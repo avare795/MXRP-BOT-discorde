@@ -121,6 +121,21 @@
           <button type="button" class="quiet" data-open-module="models-tab"><strong>Modèles MX Bikes</strong><small>Configurer un serveur</small></button>
         </div>
       </section>
+      <section class="panel" aria-labelledby="home-hosts-heading">
+        <h3 id="home-hosts-heading">Téléphones MXRP</h3>
+        <p>Adresse du panneau actuel <strong id="home-host-current"></strong></p>
+        <p class="context">Ajoute l’adresse affichée par MXRP sur un autre téléphone du même réseau.
+          Les raccourcis sont enregistrés dans ce navigateur.</p>
+        <form id="home-host-form">
+          <div class="home-host-form">
+            <label>Nom du téléphone <input id="home-host-name" type="text" required maxlength="60" placeholder="Bot boutique"></label>
+            <label>Adresse locale <input id="home-host-address" type="text" required maxlength="64" placeholder="192.168.1.190"></label>
+            <button type="submit">Ajouter le téléphone</button>
+          </div>
+          <p id="home-host-feedback" role="status" hidden></p>
+        </form>
+        <ul id="home-host-list" class="home-list"></ul>
+      </section>
       <div class="home-workspace">
         <section class="panel" aria-labelledby="home-bots-heading">
           <div class="home-card-heading"><h3 id="home-bots-heading">Bots Discord</h3><button type="button" class="quiet" id="home-manage-bots">Gérer les bots</button></div>
