@@ -1,4 +1,4 @@
-MXRP BOT discorde 0.16.20 — Discord
+MXRP BOT discorde 0.16.23 — Discord
 
 OUVRIR LE TABLEAU DE BORD SUR LE PC
 1. À la fin de l’installation, touche Ouvrir. Android lance alors MXRP BOT discorde et le serveur HTTPS démarre automatiquement, même si tu n’as pas encore de jeton. L’accès sur le réseau local et la reprise après redémarrage sont activés par défaut.
@@ -46,3 +46,5 @@ Pour intégrer les modules du Motorola, prépare les bibliothèques et le runtim
 L’APK fourni est signé avec une clé de développement locale. Une recompilation avec une nouvelle clé ne pourra pas mettre à jour cette installation sur place. Conserve ta clé et son mot de passe pour les futures installations signées par toi.
 
 
+
+Mise à jour : ouvre MXRP et touche « Mettre à jour MXRP », puis « Ouvrir GitHub ». Télécharge l’APK de la release, reviens dans MXRP, choisis l’APK et confirme dans Android. Mets à jour l’installation existante pour conserver les données locales.

@@ -1,5 +1,5 @@
 const {join} = require("node:path");
-const {Events} = require("discord.js");
+const {Events, PermissionFlagsBits: P} = require("discord.js");
 
 const modules = [
   ["members", "Arrivées et départs", "Membres"],
@@ -32,6 +32,40 @@ function registerServerLogs(client, {read, save, directory}) {
   const file = join(directory, "server-logs.json");
   const guilds = read(file, {});
   const pending = new Map();
+  const deletions = new Map();
+  const deleteAudit = new Map();
+  const auditWindow = 1800;
+  let deletionTimer;
+  function collectDeletions() {
+    const cutoff = Date.now() - auditWindow;
+    for (const [key, group] of deletions) {
+      if (group.at > cutoff) continue;
+      const audits = (deleteAudit.get(key) || []).filter(entry => Math.abs(entry.at - group.at) <= auditWindow);
+      const actor = audits.length === 1 && group.items.length === 1 && audits[0].count === 1 ? audits[0].actor : "";
+      for (const item of group.items) logDeletion(item, actor);
+      deletions.delete(key);
+      if (audits.length) deleteAudit.delete(key);
+    }
+    for (const [key, entries] of deleteAudit) {
+      const current = entries.filter(entry => entry.at > cutoff - auditWindow);
+      if (current.length) deleteAudit.set(key, current);
+      else deleteAudit.delete(key);
+    }
+    deletionTimer = deletions.size || deleteAudit.size ? setTimeout(collectDeletions, auditWindow).unref() : undefined;
+  }
+  function scheduleDeletions() {
+    if (!deletionTimer) deletionTimer = setTimeout(collectDeletions, auditWindow).unref();
+  }
+
+  function logDeletion(item, actor) {
+    const {guild, channelId, id, author, content, attachments} = item;
+    const summary = [
+      `Salon : ${channel(channelId)} · Message : ${id}`,
+      `Auteur : ${author ? user(author) : "Non disponible"}`,
+      `Supprimé par : ${actor ? user(actor) + " (journal d’audit concordant)" : "Non identifié par Discord"}`,
+    ].join("\n");
+    emit(guild, "messages", "Message supprimé", summary, channelId, {content, attachments});
+  }
 
   function status(id) {
     return {...(guilds[id] || {enabled: false, defaultChannel: "", ignored: [], destinations: {}}), modules};
@@ -43,7 +77,7 @@ function registerServerLogs(client, {read, save, directory}) {
     return status(id);
   }
 
-  function emit(guildId, kind, title, description = "", source = "") {
+  function emit(guildId, kind, title, description = "", source = "", deleted = null) {
     const settings = guilds[guildId];
     const option = settings?.destinations[kind];
     if (!settings?.enabled || !option?.enabled) return;
@@ -61,6 +95,16 @@ function registerServerLogs(client, {read, save, directory}) {
       if (!current?.enabled || !choice?.enabled || (choice.channel || current.defaultChannel) !== destination) return;
       const target = await client.channels.fetch(destination);
       if (target?.guildId !== guildId || !target.isSendable()) return;
+      if (deleted) {
+        const guild = target.guild;
+        const privateDestination = guild && target.permissionsFor(guild.roles.everyone)?.has(P.ViewChannel) === false;
+        if (!privateDestination) description += "\nContenu réservé à un journal privé.";
+        else {
+          const quoted = deleted.content ? deleted.content.split(/\r?\n/).map(line => "> " + line).join("\n") : "Non disponible";
+          description += "\n\n**Message**\n" + quoted;
+          if (deleted.attachments) description += "\nPièces jointes : " + deleted.attachments;
+        }
+      }
       const person = /<@(\d{16,22})>/.exec(description)?.[1];
       const profile = person && (client.guilds?.cache.get(guildId)?.members.cache.get(person)?.user || client.users?.cache.get(person));
       const avatar = profile?.displayAvatarURL?.({size: 128});
@@ -147,9 +191,18 @@ function registerServerLogs(client, {read, save, directory}) {
       after.channelId || before.channelId);
   });
   client.on(Events.MessageDelete, message => {
-    if (message.author && message.author.id === client.user?.id) return;
-    emit(message.guildId, "messages", "Message supprimé",
-      `Salon : ${channel(message.channelId)} · Message : ${message.id}`, message.channelId);
+    if (!message.guildId || message.author?.id === client.user?.id) return;
+    const settings = guilds[message.guildId];
+    if (!settings?.enabled || !settings.destinations.messages?.enabled || settings.ignored.includes(message.channelId)) return;
+    const item = {guild: message.guildId, channelId: message.channelId, id: message.id, author: message.author?.id,
+      content: message.content?.slice(0, 1400), attachments: message.attachments?.size || 0};
+    if (!item.author || deletions.size >= 100) return logDeletion(item, "");
+    const key = `${item.guild}:${item.channelId}:${item.author}`;
+    const group = deletions.get(key) || {at: Date.now(), items: []};
+    if (group.items.length >= 25) return logDeletion(item, "");
+    group.items.push(item);
+    deletions.set(key, group);
+    scheduleDeletions();
   });
   client.on(Events.MessageBulkDelete, (messages, target) => {
     emit(target.guildId, "messages", "Messages supprimés en lot", `${messages.size} message(s) dans ${channel(target.id)}`, target.id);
@@ -160,6 +213,17 @@ function registerServerLogs(client, {read, save, directory}) {
     emit(after.guildId, "messages", "Message modifié", `${channel(after.channelId)} · ${after.url}`, after.channelId);
   });
   client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+    if (entry.action === 72) {
+      const source = entry.extra?.channel?.id || entry.extra?.channelId;
+      if (!source || !entry.targetId || !entry.executorId || !guilds[guild.id]?.destinations.messages?.enabled) return;
+      const key = `${guild.id}:${source}:${entry.targetId}`;
+      if (deleteAudit.size >= 100 && !deleteAudit.has(key)) return;
+      const entries = deleteAudit.get(key) || [];
+      if (entries.length < 25) entries.push({actor: entry.executorId, count: Number(entry.extra?.count), at: Date.now()});
+      deleteAudit.set(key, entries);
+      scheduleDeletions();
+      return;
+    }
     const name = {20: "Membre expulsé", 21: "Purge de membres", 22: "Membre banni", 23: "Bannissement levé",
       26: "Membre déplacé en vocal", 27: "Membre déconnecté du vocal", 74: "Message épinglé", 75: "Message désépinglé"}[entry.action];
     const actor = entry.executorId ? ` · Par ${user(entry.executorId)}` : "";

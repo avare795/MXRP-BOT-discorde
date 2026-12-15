@@ -3,6 +3,9 @@ package fr.mxrp.host;
 import android.Manifest;
 import android.app.Activity;
 import android.content.*;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import java.io.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -13,7 +16,12 @@ import java.net.*;
 import java.util.*;
 
 public final class MainActivity extends Activity {
+    private static final String RELEASES = "https://github.com/avare795/MXRP-BOT-discorde/releases/latest";
+    private static final int PICK_UPDATE = 81;
+    private static final int ALLOW_INSTALL = 82;
+    private static final long MAX_APK = 200L * 1024 * 1024;
     private SharedPreferences prefs;
+    private Button updateButton;
     private EditText token;
     private CheckBox lan, boot, stayAwake;
     private TextView status;
@@ -113,6 +121,16 @@ public final class MainActivity extends Activity {
         });
         page.addView(status);
         button(page, "Ouvrir le tableau de bord", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
+        updateButton = new Button(this);
+        updateButton.setText("Mettre à jour MXRP");
+        updateButton.setOnClickListener(view -> new android.app.AlertDialog.Builder(this)
+            .setTitle("Mettre à jour MXRP")
+            .setMessage("Télécharge l’APK signé depuis GitHub, puis sélectionne-le ici pour mettre à jour l’installation existante.")
+            .setNeutralButton("Annuler", null)
+            .setNegativeButton("Ouvrir GitHub", (dialog, button) -> openUpdateReleases())
+            .setPositiveButton("Choisir un APK", (dialog, button) -> chooseUpdate())
+            .show());
+        page.addView(updateButton);
         button(page, "Arrêter l’hébergement", () -> {
             prefs.edit().putBoolean("running", false).apply();
             stopService(new Intent(this, HostService.class));
@@ -122,6 +140,100 @@ public final class MainActivity extends Activity {
         button(page, "Paramètres Android de l’application", () ->
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
     }
+    private void openUpdateReleases() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)));
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, "Aucun navigateur disponible pour ouvrir GitHub.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void chooseUpdate() {
+        try {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())), ALLOW_INSTALL);
+                return;
+            }
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .setType(UpdateApkProvider.APK_TYPE).addCategory(Intent.CATEGORY_OPENABLE), PICK_UPDATE);
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, "Android ne propose pas de sélecteur d’APK.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == ALLOW_INSTALL && getPackageManager().canRequestPackageInstalls()) {
+            chooseUpdate();
+        } else if (request == PICK_UPDATE && result == RESULT_OK && data != null && data.getData() != null) {
+            prepareUpdate(data.getData());
+        }
+    }
+
+    private static long versionCode(PackageInfo info) {
+        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+    }
+
+    private void prepareUpdate(Uri selected) {
+        updateButton.setEnabled(false);
+        new Thread(() -> {
+            File directory = new File(getCacheDir(), "updates");
+            File apk = new File(directory, "mxrp-" + UUID.randomUUID() + ".apk");
+            try {
+                if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cache indisponible.");
+                File[] staged = directory.listFiles();
+                if (staged != null) for (File old : staged)
+                    if (old.lastModified() < System.currentTimeMillis() - 24 * 60 * 60 * 1000L) old.delete();
+                try (var source = getContentResolver().openInputStream(selected); var output = new FileOutputStream(apk)) {
+                    if (source == null) throw new IOException("Fichier inaccessible.");
+                    byte[] buffer = new byte[64 * 1024];
+                    long total = 0;
+                    for (int count; (count = source.read(buffer)) != -1;) {
+                        total += count;
+                        if (total > MAX_APK) throw new IllegalArgumentException("Le fichier APK dépasse 200 Mio.");
+                        output.write(buffer, 0, count);
+                    }
+                }
+                var manager = getPackageManager();
+                var candidate = manager.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNATURES);
+                var installed = manager.getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
+                if (candidate == null || !getPackageName().equals(candidate.packageName))
+                    throw new IllegalArgumentException("Ce fichier n’est pas un APK MXRP.");
+                if (candidate.signatures == null || installed.signatures == null ||
+                    !new HashSet<>(Arrays.asList(candidate.signatures)).equals(new HashSet<>(Arrays.asList(installed.signatures))))
+                    throw new IllegalArgumentException("La signature de cet APK ne correspond pas à MXRP.");
+                if (versionCode(candidate) <= versionCode(installed))
+                    throw new IllegalArgumentException("Cet APK n’est pas plus récent que la version installée.");
+                runOnUiThread(() -> {
+                    updateButton.setEnabled(true);
+                    if (isFinishing() || isDestroyed()) return;
+                    new android.app.AlertDialog.Builder(this).setTitle("Mettre à jour MXRP")
+                        .setMessage("Installer la version " + candidate.versionName + " ? Android demandera une confirmation.")
+                        .setNegativeButton("Annuler", (dialog, button) -> apk.delete())
+                        .setPositiveButton("Continuer", (dialog, button) -> launchInstaller(apk)).show();
+                });
+            } catch (Exception error) {
+                apk.delete();
+                runOnUiThread(() -> {
+                    updateButton.setEnabled(true);
+                    Toast.makeText(this, error instanceof IllegalArgumentException ? error.getMessage() :
+                        "Impossible de préparer cet APK.", Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "mxrp-update-check").start();
+    }
+
+    private void launchInstaller(File apk) {
+        Uri uri = Uri.parse("content://" + getPackageName() + ".updates/" + apk.getName());
+        var install = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, UpdateApkProvider.APK_TYPE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(install); }
+        catch (ActivityNotFoundException | SecurityException error) {
+            Toast.makeText(this, "Android n’a pas pu ouvrir l’installateur.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void verifyReplacement(String stored, String replacement) {
         token.setEnabled(false);
         new Thread(() -> {
