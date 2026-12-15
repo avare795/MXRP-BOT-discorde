@@ -1,14 +1,6 @@
 package fr.mxrp.host;
 
-import android.content.Context;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.util.Base64;
 import org.json.JSONObject;
-import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -18,50 +10,15 @@ import java.util.Locale;
 final class GithubUpdate {
     private static final String API = "https://api.github.com";
     private static final String REPOSITORY = "/repos/avare795/MXRP-BOT-discorde";
-    private static final String KEY = "mxrp-github-release-reader";
     static final long MAX_APK = 200L * 1024 * 1024;
 
-    private static SecretKey key() throws Exception {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-        if (!store.containsAlias(KEY)) {
-            var generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-            return generator.generateKey();
-        }
-        return (SecretKey)store.getKey(KEY, null);
-    }
-
-    static void saveToken(Context app, String token) throws Exception {
-        if (!token.matches("github_pat_[A-Za-z0-9_]{20,250}"))
-            throw new IllegalArgumentException("Utilise un jeton GitHub à permissions fines, limité à ce dépôt.");
-        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key());
-        var prefs = app.getSharedPreferences("github-updates", Context.MODE_PRIVATE);
-        if (!prefs.edit().putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
-            .putString("token", Base64.encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP)).commit())
-            throw new IOException("Impossible d’enregistrer le jeton.");
-    }
-
-    static String token(Context app) throws Exception {
-        var prefs = app.getSharedPreferences("github-updates", Context.MODE_PRIVATE);
-        String encoded = prefs.getString("token", "");
-        if (encoded.isEmpty()) return "";
-        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128,
-            Base64.decode(prefs.getString("iv", ""), Base64.NO_WRAP)));
-        return new String(cipher.doFinal(Base64.decode(encoded, Base64.NO_WRAP)), StandardCharsets.UTF_8);
-    }
-
-    private static HttpURLConnection connect(URL url, String token, String accept) throws IOException {
+    private static HttpURLConnection connect(URL url, String accept) throws IOException {
         var connection = (HttpURLConnection)url.openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(12000);
         connection.setReadTimeout(20000);
         connection.setRequestProperty("User-Agent", "MXRP-Android");
         connection.setRequestProperty("Accept", accept);
-        if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
         return connection;
     }
 
@@ -69,7 +26,7 @@ final class GithubUpdate {
         int status = connection.getResponseCode();
         if (status == 200) return;
         if (status == 401 || status == 403 || status == 404)
-            throw new IllegalArgumentException("Vérifie le jeton GitHub et son accès en lecture aux Releases du dépôt privé.");
+            throw new IllegalArgumentException("GitHub a refusé la requête. Réessaie plus tard ou ouvre la page des Releases.");
         throw new IOException("GitHub a répondu HTTP " + status + ".");
     }
 
@@ -85,8 +42,8 @@ final class GithubUpdate {
         return false;
     }
 
-    static boolean download(String installed, String token, File output) throws Exception {
-        var releaseRequest = connect(new URL(API + REPOSITORY + "/releases/latest"), token, "application/vnd.github+json");
+    static boolean download(String installed, File output) throws Exception {
+        var releaseRequest = connect(new URL(API + REPOSITORY + "/releases/latest"), "application/vnd.github+json");
         JSONObject release;
         try {
             requireOk(releaseRequest);
@@ -116,7 +73,7 @@ final class GithubUpdate {
             !expectedDigest.matches("sha256:[0-9a-f]{64}"))
             throw new IllegalArgumentException("L’APK GitHub ne possède pas une taille et une empreinte valides.");
 
-        var assetRequest = connect(new URL(API + REPOSITORY + "/releases/assets/" + assetId), token, "application/octet-stream");
+        var assetRequest = connect(new URL(API + REPOSITORY + "/releases/assets/" + assetId), "application/octet-stream");
         HttpURLConnection streamRequest = assetRequest;
         try {
             int status = assetRequest.getResponseCode();
@@ -128,7 +85,7 @@ final class GithubUpdate {
                 if (!download.getProtocol().equals("https") || !host.endsWith(".githubusercontent.com") ||
                     download.getUserInfo() != null || (download.getPort() != -1 && download.getPort() != 443))
                     throw new IOException("Adresse de téléchargement GitHub inattendue.");
-                streamRequest = connect(download, "", "application/octet-stream");
+                streamRequest = connect(download, "application/octet-stream");
             }
             requireOk(streamRequest);
             var digest = MessageDigest.getInstance("SHA-256");

@@ -341,7 +341,10 @@ Please contact the staff in {channel} to claim it.</textarea>
           </section>
           <section class="bot-detail" id="active-bot-settings" aria-labelledby="active-bot-name">
             <div class="bot-detail-header">
-              <div><p class="context">Bot sélectionné</p><h3 id="active-bot-name">Bot principal</h3><p id="host-state" class="context" role="status"></p></div>
+              <div class="bot-detail-identity">
+                <span class="context-icon" id="settings-bot-icon" aria-hidden="true"></span>
+                <div><p class="context">Bot sélectionné</p><h3 id="active-bot-name">Bot principal</h3><p id="host-state" class="context" role="status"></p></div>
+              </div>
               <a id="host-invite" class="invite" hidden target="_blank" rel="noopener noreferrer">Inviter sur Discord ↗</a>
             </div>
             <button type="button" class="quiet" id="open-token-replacement" aria-controls="bot-token" hidden>Remplacer le jeton</button>
@@ -371,15 +374,6 @@ Please contact the staff in {channel} to claim it.</textarea>
           <p>Le téléphone télécharge et vérifie l’APK. Confirme ensuite l’installation dans Android.</p>
           <button type="button" class="primary" id="device-update-check">Rechercher et télécharger</button>
           <p id="device-update-status" class="context" role="status" aria-live="polite"></p>
-          <details id="device-update-access">
-            <summary>Configurer l’accès GitHub</summary>
-            <form id="device-update-form" class="settings-card">
-              <label for="device-update-token">Jeton GitHub à permissions fines</label>
-              <p class="context">Dépôt MXRP-BOT-discorde, permission Contents en lecture seule.</p>
-              <input id="device-update-token" type="password" maxlength="261" autocomplete="off" spellcheck="false" required>
-              <button type="submit" class="quiet">Enregistrer et rechercher</button>
-            </form>
-          </details>
         </section>
         <section id="setup-guide" class="panel setup-guide" hidden>
           <h3>Guide de démarrage Discord</h3>

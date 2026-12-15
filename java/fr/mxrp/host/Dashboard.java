@@ -224,7 +224,6 @@ final class Dashboard extends NanoHTTPD {
     }
     private Object post(String path, JSONObject body) throws Exception {
         if (path.equals("/api/device-update")) {
-            if (body.has("token")) GithubUpdate.saveToken(app, body.getString("token").trim());
             return DeviceUpdate.start(app);
         }
         if (path.equals("/api/bot-profiles")) {

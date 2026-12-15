@@ -143,7 +143,6 @@ public final class MainActivity extends Activity {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Mettre à jour MXRP")
             .setMessage("MXRP peut télécharger la dernière version de son dépôt GitHub privé. Android confirme ensuite l’installation.")
-            .setNeutralButton("Accès GitHub", (dialog, button) -> configureGithub())
             .setNegativeButton("Choisir un APK", (dialog, button) -> chooseUpdate())
             .setPositiveButton("Rechercher la mise à jour", (dialog, button) -> downloadUpdate())
             .show();
@@ -161,29 +160,6 @@ public final class MainActivity extends Activity {
             intent.removeExtra(DeviceUpdate.INSTALL_EXTRA);
             launchInstaller(apk);
         }
-    }
-
-    private void configureGithub() {
-        var input = new EditText(this);
-        input.setSingleLine();
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        input.setHint("Jeton GitHub à permissions fines");
-        var dialog = new android.app.AlertDialog.Builder(this).setTitle("Accès GitHub")
-            .setMessage("Limite le jeton au dépôt MXRP-BOT-discorde, avec la permission Contents en lecture seule.")
-            .setView(input).setNegativeButton("Annuler", null).setPositiveButton("Enregistrer", null).create();
-        dialog.show();
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            try {
-                GithubUpdate.saveToken(this, input.getText().toString().trim());
-                input.setText("");
-                dialog.dismiss();
-                downloadUpdate();
-            } catch (Exception error) {
-                input.setError(error instanceof IllegalArgumentException ? error.getMessage() :
-                    "Impossible d’enregistrer le jeton dans le stockage sécurisé.");
-            }
-        });
     }
 
     private void downloadUpdate() {
@@ -231,15 +207,7 @@ public final class MainActivity extends Activity {
                 var manager = getPackageManager();
                 var installed = manager.getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
                 if (selected == null) {
-                    String token = GithubUpdate.token(this);
-                    if (token.isEmpty()) {
-                        runOnUiThread(() -> {
-                            updateButton.setEnabled(true);
-                            if (!isFinishing() && !isDestroyed()) configureGithub();
-                        });
-                        return;
-                    }
-                    if (!GithubUpdate.download(installed.versionName, token, apk)) {
+                    if (!GithubUpdate.download(installed.versionName, apk)) {
                         updateMessage("MXRP est déjà à jour.");
                         return;
                     }

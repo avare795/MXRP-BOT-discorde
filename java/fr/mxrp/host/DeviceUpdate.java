@@ -33,25 +33,20 @@ final class DeviceUpdate {
 
     static synchronized JSONObject status(Context app) throws Exception {
         File file = prepared(app);
-        boolean configured;
-        try { configured = !GithubUpdate.token(app).isEmpty(); }
-        catch (Exception incorrectKey) { configured = false; }
-        return Discord.obj("configured", configured, "running", running, "ready", file != null,
+        return Discord.obj( "running", running, "ready", file != null,
             "version", file == null ? "" : prefs(app).getString("version", ""), "message", message);
     }
 
     static synchronized JSONObject start(Context app) throws Exception {
         if (running) return status(app);
         final var context = app.getApplicationContext();
-        final String token = GithubUpdate.token(context);
-        if (token.isEmpty()) throw new IllegalArgumentException("Enregistre d’abord un jeton GitHub en lecture.");
         running = true;
         message = "Recherche et téléchargement sur le téléphone…";
-        new Thread(() -> stage(context, token), "mxrp-web-update").start();
+        new Thread(() -> stage(context), "mxrp-web-update").start();
         return status(app);
     }
 
-    private static void stage(Context app, String token) {
+    private static void stage(Context app) {
         File directory = new File(app.getCacheDir(), "updates");
         File apk = new File(directory, "mxrp-" + UUID.randomUUID() + ".apk");
         boolean keep = false;
@@ -59,7 +54,7 @@ final class DeviceUpdate {
         try {
             var installed = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cache indisponible.");
-            if (!GithubUpdate.download(installed.versionName, token, apk)) {
+            if (!GithubUpdate.download(installed.versionName, apk)) {
                 outcome = "MXRP est déjà à jour.";
                 return;
             }

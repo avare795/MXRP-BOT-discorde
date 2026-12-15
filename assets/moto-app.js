@@ -55,6 +55,7 @@ async function loadBotProfiles() {
   renderContextIcon(byId("header-bot-icon"), current);
   byId("bot-profile-picker").hidden = false;
   byId("active-bot-name").textContent = current.name;
+  renderContextIcon(byId("settings-bot-icon"), current);
   byId("bot-count").textContent = String(profiles.length);
   byId("managed-bots").replaceChildren(...profiles.map(profile => {
     const active = profile.id === chosenBot;
@@ -62,9 +63,14 @@ async function loadBotProfiles() {
     const button = element("button", "", "bot-profile-row");
     button.type = "button";
     button.setAttribute("aria-current", String(active));
-    button.append(element("strong", profile.name), element("small",
+    const icon = element("span", "", "context-icon");
+    icon.setAttribute("aria-hidden", "true");
+    renderContextIcon(icon, profile);
+    const label = element("span", "", "bot-profile-label");
+    label.append(element("strong", profile.name), element("small",
       [profile.id === "main" && "Principal", active && "Actif dans le panneau",
         profile.configured === false && "Jeton à renseigner"].filter(Boolean).join(" · ") || "Sélectionner"));
+    button.append(icon, label);
     button.onclick = () => active ? showBotSettings("bots") : switchBot(profile.id, true);
     row.append(button);
     return row;

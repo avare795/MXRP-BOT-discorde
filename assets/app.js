@@ -530,7 +530,7 @@ function renderDeviceUpdate(state) {
   check.disabled = state.running;
   updateStatus.textContent = state.ready
     ? 'Version ' + state.version + ' prête. Touche la notification sur le téléphone ou ouvre MXRP → Mettre à jour MXRP.'
-    : state.message || (state.configured ? 'Accès GitHub enregistré.' : 'Configure l’accès au dépôt privé GitHub.');
+    : state.message || 'Recherche dans les Releases GitHub publiques.';
   if (state.running && nativeView === 'host-settings') updatePoll = setTimeout(loadDeviceUpdate, 2500);
 }
 async function loadDeviceUpdate() {
@@ -548,13 +548,6 @@ async function startDeviceUpdate(body) {
   }
 }
 byId('device-update-check').onclick = () => startDeviceUpdate({});
-byId('device-update-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const field = byId('device-update-token');
-  const token = field.value.trim();
-  field.value = '';
-  void startDeviceUpdate({token});
-});
 byId('commands').onclick = () => run(async () => { await post('commands', {}); return 'Commandes publiées sur ce serveur.'; });
 byId('templates').onchange = preview;
 const nativeViews = ['models', 'moderation', 'host-settings', 'tickets', 'honeypot', 'commands'];
