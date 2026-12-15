@@ -156,6 +156,9 @@ byId("brand-home").addEventListener("click", event => {
   goHome();
 });
 byId("home-logout").onclick = () => byId("logout").click();
+document.querySelectorAll("[data-open-module]").forEach(button => {
+  button.onclick = () => byId(button.dataset.openModule).click();
+});
 byId("home-manage-bots").onclick = () => byId("host-settings-tab").click();
 byId("home-connections").onclick = () => {
   byId("host-settings-tab").click();

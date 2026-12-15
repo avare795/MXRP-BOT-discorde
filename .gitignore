@@ -1,0 +1,20 @@
+# Secrets et données locales
+.env
+.env.*
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+*.pem
+*.dpapi
+.bot-dashboard/
+discord-bot-token.json
+
+# Dépendances et sorties de compilation
+node_modules/
+moto-build/
+build/
+outputs/
+*.apk
+*.idsig

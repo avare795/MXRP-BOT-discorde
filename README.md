@@ -1,16 +1,28 @@
 # MXRP BOT discorde
 
-Application Android et tableau de bord HTTPS pour administrer des bots Discord, gérer des serveurs, publier leurs panneaux et appliquer les modèles Team et Boutique.
+Application Android pour héberger plusieurs bots Discord et administrer leurs serveurs depuis un tableau de bord web local. MXRP inclut la modération, les tickets, les messages d’accueil et les modèles Team et Boutique MX Bikes.
 
-L’APK signé est disponible dans les versions de ce dépôt privé. Le fichier Lisez-moi.txt décrit l’installation et la configuration. Le guide de démarrage Discord se trouve aussi dans les réglages du tableau de bord.
+## Installer et ouvrir le panneau
 
-## Code et compilation
+1. Télécharge l’APK signé depuis les [Releases GitHub](https://github.com/avare795/MXRP-BOT-discorde/releases/latest) et installe-le sur Android 8 ou plus récent.
+2. Ouvre MXRP sur le téléphone. Configure le mot de passe du tableau de bord, puis ouvre l’adresse HTTPS affichée dans MXRP depuis un PC sur le même Wi-Fi. Le port est 8765. Si le navigateur signale le certificat local, vérifie son empreinte SHA-256 avec celle affichée sur le téléphone.
+3. Dans **Connexions et paramètres**, ajoute ton bot et invite-le sur ton serveur Discord. Le **Guide de démarrage** détaille les permissions et l’activation de l’accès aux membres et au contenu des messages.
 
-- assets contient le panneau web et son logo.
-- java contient l’application Android et le serveur HTTPS.
-- moto contient les modules Discord et le verrou npm.
-- res contient les ressources Android.
+Pour modifier un serveur existant, utilise **Modèles MX Bikes → Mettre à jour le serveur** et vérifie l’aperçu. Les catégories et compteurs existants restent en place, et les éléments du modèle à mettre à jour sont indiqués.
 
-Sous Windows, préparer les modules et bibliothèques Android avec moto/prepare.ps1. Ce script attend une distribution Node.js Mobile et le NDK. Compiler ensuite avec build.ps1, un SDK Android, un JDK, les bibliothèques NanoHTTPD 2.3.1, OkHttp 3.14.9 et Okio 1.17.2, et une clé de signature locale. Le script build.ps1 expose les paramètres requis. Pour mettre à jour une installation existante, réutiliser sa clé de signature.
+## Mettre à jour MXRP
 
-Les jetons Discord, les données des serveurs et les clés de signature restent hors du dépôt.
+Dans **Connexions et paramètres**, lance **Rechercher et télécharger**, puis confirme l’installation sur le téléphone. MXRP vérifie l’intégrité et la signature de l’APK. L’installation par-dessus l’application existante conserve les bots et les réglages.
+
+## Compiler sous Windows
+
+Le panneau est dans assets/, l’application Android dans java/ et les modules Discord dans moto/.
+
+Utilise un JDK 21, Android SDK 35, Build Tools 35, NDK r27c et Node.js Mobile Android v18.20.4. Le dossier libs doit contenir NanoHTTPD 2.3.1, OkHttp 3.14.9 et Okio 1.17.2.
+
+```powershell
+.\moto\prepare.ps1 -NodeMobile C:\Android\node-mobile -Ndk C:\Android\android-ndk-r27c -WorkingDirectory .\moto-build
+.\build.ps1 -PlatformJar C:\Android\platforms\android-35\android.jar -BuildTools C:\Android\build-tools\35.0.0 -Dependencies .\libs -SigningKey .\mxrp.p12 -Output .\MXRP.apk -MotoNative .\moto-build\native\lib -MotoRuntime .\moto-build\moto-runtime.zip
+```
+
+Renseigne MXRP_SIGN_PASSWORD localement avant la compilation. Pour mettre à jour une installation existante, réutilise la même clé de signature. Les clés privées, jetons et données des bots restent hors du dépôt.
