@@ -130,12 +130,16 @@ final class Discord {
         updateConnection(token.isEmpty() ? "Discord • jeton à configurer" : "Discord • connexion en cours");
         if (!token.isEmpty()) {
             clock.execute(this::connect);
-            if (!prefs.contains("verifiedBotId")) actions.submit(() -> {
-                try { rememberBot(verifyToken(token)); }
-                catch (Exception ignored) {}
-            });
+            clock.scheduleWithFixedDelay(() -> actions.submit(this::refreshIdentity), 0, 5, TimeUnit.MINUTES);
         }
     }
+    private void refreshIdentity() {
+        try { rememberBot(verifyToken(token)); }
+        catch (IOException | JSONException ignored) {
+            // Keep the last known identity until Discord is reachable again.
+        }
+    }
+
     private void rememberBot(JSONObject user) throws JSONException {
         if (closed || !token.equals(prefs.getString("token", ""))) return;
         prefs.edit().putString("verifiedBotId", id(user.getString("id")))
@@ -232,6 +236,10 @@ final class Discord {
                             resumeUrl = data.getString("resume_gateway_url");
                             updateConnection("Discord • connecté");
                             attempts = 0;
+                            break;
+                        case "USER_UPDATE":
+                            if (botId.equals(data.optString("id")) && data.has("username") && data.has("avatar"))
+                                rememberBot(data);
                             break;
                         case "RESUMED": attempts = 0; updateConnection("Discord • connecté"); break;
                         case "INTERACTION_CREATE":
