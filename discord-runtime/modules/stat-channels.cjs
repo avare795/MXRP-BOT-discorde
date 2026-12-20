@@ -105,22 +105,25 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
       if (!prefix || prefix.length > 65) throw problem("Indiquez un nom de 1 à 65 caractères.");
       const target = spec.target ? body.target : "";
       if (spec.target && !validId(target)) throw problem("Choisissez un rôle ou une catégorie à compter.");
-      if (!["new", "existing"].includes(body.mode)) throw problem("Choisissez comment ajouter le salon vocal.");
-      const existing = body.mode === "existing" && entries.find(entry => entry.channel === body.channel);
+      const editing = body.action === "edit";
+      const mode = editing ? "existing" : body.mode;
+      if (!["new", "existing"].includes(mode)) throw problem("Choisissez comment ajouter le salon vocal.");
+      const existing = mode === "existing" && entries.find(entry => entry.channel === body.channel);
+      if (editing && !existing) throw problem("Ce compteur est introuvable.");
       if (existing && existing.kind === body.kind && existing.target === target && existing.prefix === prefix) {
         await tick(guild);
         return status(guild.id);
       }
-      if (body.mode === "existing" && (!validId(body.channel) || existing)) {
+      if (mode === "existing" && (!validId(body.channel) || (existing && !editing))) {
         throw problem("Choisissez un salon vocal qui n’est pas encore utilisé comme compteur.");
       }
       const entry = {kind: body.kind, target, prefix};
       const data = await snapshot(guild, [entry], membersEnabled);
       let value = count(guild, entry, data);
-      if (!Number.isInteger(value) && body.mode === "new") throw problem("Impossible de compter cette statistique. Vérifiez le rôle, la catégorie ou l’accès aux membres.");
+      if (!Number.isInteger(value) && mode === "new") throw problem("Impossible de compter cette statistique. Vérifiez le rôle, la catégorie ou l’accès aux membres.");
       const bot = await guild.members.fetchMe({force: true});
       let channel;
-      if (body.mode === "new") {
+      if (mode === "new") {
         if (!bot.permissions.has(P.ManageChannels)) throw problem("MXRP doit avoir la permission Gérer les salons.");
         if (entry.kind === "channels") value++;
         channel = await guild.channels.create({name: channelName(prefix, value), type: ChannelType.GuildVoice,
@@ -129,8 +132,11 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
         channel = data.channels.get(body.channel);
         if (channel?.type !== ChannelType.GuildVoice) throw problem("Choisissez un salon vocal.");
         if (!channel.permissionsFor(bot)?.has(P.ManageChannels)) throw problem("MXRP doit pouvoir gérer ce salon vocal.");
+        if (spec.target === "role" && !data.roles?.has(target)) throw problem("Ce rôle est introuvable.");
+        if (spec.target === "category" && data.channels.get(target)?.type !== ChannelType.GuildCategory)
+          throw problem("Cette catégorie est introuvable.");
         entry.channel = channel.id;
-        persist(guild.id, [...entries, entry]);
+        persist(guild.id, existing ? entries.map(item => item === existing ? entry : item) : [...entries, entry]);
         await tick(guild);
         return status(guild.id);
       }

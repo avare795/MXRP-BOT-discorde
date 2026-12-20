@@ -940,6 +940,8 @@
   });
 
   let statsSuggested = "";
+  let statsEditing = "";
+
   function statsInputs() {
     const definition = settings.stats.kinds[select(statsForm, "kind").value];
     const input = select(statsForm, "prefix");
@@ -952,7 +954,7 @@
     byId("stats-target-label").textContent = role ? "Rôle à compter" : "Catégorie à compter";
     populate(target, role ? "Choisir un rôle" : "Choisir une catégorie", role ? settings.roles : settings.categories, target.value);
     const channel = select(statsForm, "channel");
-    channel.required = select(statsForm, "mode").value === "existing";
+    channel.required = !statsEditing && select(statsForm, "mode").value === "existing";
     byId("stats-channel-field").hidden = !channel.required;
   }
 
@@ -963,7 +965,16 @@
     feedback.classList.toggle("self-role-error", isError);
   }
 
+  function statsEditMode(channel = "") {
+    statsEditing = channel;
+    byId("stats-mode-field").hidden = Boolean(channel);
+    byId("stats-cancel-edit").hidden = !channel;
+    byId("stats-form-title").textContent = channel ? "Modifier le compteur" : "Ajouter un compteur";
+    byId("stats-submit").textContent = channel ? "Enregistrer les modifications" : "Ajouter le compteur";
+  }
+
   function statsFields() {
+    statsEditMode();
     statsFeedback("");
     statsForm.reset();
     const config = settings.stats;
@@ -1001,7 +1012,23 @@
           void saveStats({action: "remove", channel: entry.channel});
         }
       });
-      card.append(main, value, remove);
+      const edit = element("button", "Modifier", "quiet");
+      edit.type = "button";
+      edit.setAttribute("aria-label", "Modifier le compteur " + entry.prefix);
+      edit.onclick = () => {
+        if (statsSaving) return;
+        statsFeedback("");
+        statsEditMode(entry.channel);
+        kind.value = entry.kind;
+        statsInputs();
+        select(statsForm, "target").value = entry.target || "";
+        const prefix = select(statsForm, "prefix");
+        prefix.value = entry.prefix;
+        prefix.focus();
+      };
+      const actions = element("div", "", "actions");
+      actions.append(edit, remove);
+      card.append(main, value, actions);
       return card;
     }));
     if (!entries.length) list.append(element("p", "Aucun compteur sur ce serveur.", "context"));
@@ -1020,7 +1047,7 @@
       if (guild !== server.value) return;
       settings.stats = result;
       statsFields();
-      const messages = {remove: "Actualisation arrêtée.", refresh: "Vérification terminée. Consulte l’état de chaque compteur.",
+      const messages = {edit: "Compteur modifié.", remove: "Actualisation arrêtée.", refresh: "Vérification terminée. Consulte l’état de chaque compteur.",
         "repair-team": "Compteurs Team reliés. Consulte l’état de leur dernière actualisation."};
       statsFeedback(messages[payload.action] || "Compteur ajouté.");
     } catch (error) {
@@ -1030,12 +1057,17 @@
       statsSaving = false;
     }
   }
+  byId("stats-cancel-edit").onclick = () => { if (!statsSaving) statsFields(); };
   byId("refresh-stats").onclick = () => void saveStats({action: "refresh"});
   byId("repair-team-stats").onclick = () => void saveStats({action: "repair-team"});
   for (const name of ["kind", "mode"]) select(statsForm, name).addEventListener("change", statsInputs);
   statsForm.addEventListener("submit", event => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(statsForm));
+    if (statsEditing) {
+      void saveStats({action: "edit", channel: statsEditing, kind: body.kind, prefix: body.prefix, target: body.target});
+      return;
+    }
     if (body.mode === "existing" && !window.confirm("Autoriser MXRP à renommer ce salon vocal pour afficher le compteur ?")) return;
     void saveStats(body);
   });

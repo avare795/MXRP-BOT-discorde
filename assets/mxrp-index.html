@@ -599,7 +599,7 @@ Please contact the staff in {channel} to claim it.</textarea>
       <div id="stats-settings" class="roles-workspace" hidden>
         <form id="stats-form" class="panel roles-editor">
           <div class="roles-editor-section">
-            <h3>Ajouter un compteur</h3>
+            <h3 id="stats-form-title">Ajouter un compteur</h3>
             <label for="stats-kind">Statistique</label>
             <select id="stats-kind" name="kind" required></select>
             <div class="stats-field" id="stats-target-field" hidden>
@@ -608,17 +608,22 @@ Please contact the staff in {channel} to claim it.</textarea>
             </div>
             <label for="stats-prefix">Nom du compteur</label>
             <input id="stats-prefix" name="prefix" type="text" maxlength="65" required>
+            <div class="stats-field" id="stats-mode-field">
             <label for="stats-mode">Salon vocal</label>
             <select id="stats-mode" name="mode">
               <option value="new">Créer un salon vocal</option>
               <option value="existing">Utiliser un salon vocal existant</option>
             </select>
+            </div>
             <div class="stats-field" id="stats-channel-field" hidden>
               <label for="stats-channel">Salon à renommer</label>
               <select id="stats-channel" name="channel"></select>
             </div>
           </div>
-          <div class="roles-footer"><button class="primary" type="submit">Ajouter le compteur</button></div>
+          <div class="roles-footer">
+            <button type="button" class="quiet" id="stats-cancel-edit" hidden>Annuler</button>
+            <button class="primary" id="stats-submit" type="submit">Ajouter le compteur</button>
+          </div>
           <p class="context self-role-feedback" id="stats-feedback" role="status" hidden></p>
         </form>
         <section class="panel">
