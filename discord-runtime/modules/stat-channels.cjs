@@ -166,22 +166,31 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
             details.set(key, {...current, health: channel ? "Statistique temporairement indisponible." : "Salon vocal introuvable."});
             continue;
           }
-          const name = channelName(entry.prefix, value);
+          const prefix = entry.prefix.includes("�")
+            ? channel.name.replace(/ · \d[\d\u202f ]*$/, "")
+            : entry.prefix;
+          if (prefix !== entry.prefix && prefix && !prefix.includes("�")) {
+            persist(id, guilds[id].map(item => item === entry ? {...entry, prefix} : item));
+          }
+          const name = channelName(prefix, value);
           if (channel.name === name) {
-            details.set(key, {...current, value, health: ""});
+            details.set(key, {...current, value, health: "", renameError: ""});
             continue;
           }
           if (Date.now() - (current?.updated || 0) < interval) {
-            details.set(key, {...current, value, health: "Renommage en attente du délai Discord."});
+            const remaining = Math.ceil((interval - (Date.now() - current.updated)) / 60_000);
+            const retry = `Nouvel essai automatique dans environ ${remaining} min.`;
+            details.set(key, {...current, value, health: [current.renameError, retry].filter(Boolean).join(" ")});
             continue;
           }
           try {
             await channel.setName(name, "Actualisation des statistiques MXRP");
             details.set(key, {value, updated: Date.now(), health: ""});
           } catch (error) {
-            details.set(key, {...current, updated: Date.now(), health: Number(error.code) === 50013
+            const renameError = Number(error.code) === 50013
               ? "Discord refuse le renommage. Donne au bot la permission Gérer les salons sur ce vocal."
-              : "Impossible de renommer le salon."});
+              : "Impossible de renommer le salon.";
+            details.set(key, {...current, value, updated: Date.now(), health: renameError, renameError});
             console.warn("Actualisation des statistiques MXRP", id, entry.channel, error.code || error.name);
           }
         }

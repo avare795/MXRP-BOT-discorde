@@ -281,7 +281,7 @@ function notice(message = "") {
 async function request(path, body) {
   const options = body ? {
     method: "POST",
-    headers: {...botProfileHeaders, "Content-Type": "application/json", "X-Bot-Panel": "1"},
+    headers: {...botProfileHeaders, "Content-Type": "application/json; charset=utf-8", "X-Bot-Panel": "1"},
     body: JSON.stringify(body),
   } : {headers: botProfileHeaders};
   const response = await fetch(path, options);
