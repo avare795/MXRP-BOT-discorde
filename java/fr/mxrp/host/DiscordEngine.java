@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
 final class DiscordEngine {
-    private static final String VERSION = "01638";
+    private static final String VERSION = "01639";
     private final Context app;
     private final android.content.SharedPreferences prefs;
     private final File home, runtime, panel;

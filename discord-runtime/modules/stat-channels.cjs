@@ -1,5 +1,5 @@
 const {join} = require("node:path");
-const {ChannelType, PermissionFlagsBits: P} = require("discord.js");
+const {ChannelType, OverwriteType, PermissionFlagsBits: P} = require("discord.js");
 
 const kinds = {
   members: {title: "Membres"},
@@ -132,13 +132,19 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
       let channel;
       if (mode === "new") {
         if (!bot.permissions.has(P.ManageChannels)) throw problem("MXRP doit avoir la permission Gérer les salons.");
+        if (!bot.permissions.has([P.ViewChannel, P.Connect]))
+          throw problem("Autorisez le bot à voir les salons et à se connecter aux vocaux avant de créer un compteur.");
         if (entry.kind === "channels") value++;
         channel = await guild.channels.create({name: channelName(prefix, value), type: ChannelType.GuildVoice,
-          permissionOverwrites: [{id: guild.id, deny: [P.Connect]}], reason: "Création d’un compteur MXRP"});
+          permissionOverwrites: [
+            {id: guild.id, type: OverwriteType.Role, deny: [P.Connect]},
+            {id: bot.id, type: OverwriteType.Member, allow: [P.Connect]},
+          ], reason: "Création d’un compteur MXRP"});
       } else {
         channel = data.channels.get(body.channel);
         if (channel?.type !== ChannelType.GuildVoice) throw problem("Choisissez un salon vocal.");
-        if (!channel.permissionsFor(bot)?.has(P.ManageChannels)) throw problem("MXRP doit pouvoir gérer ce salon vocal.");
+        if (!channel.permissionsFor(bot)?.has([P.ViewChannel, P.Connect, P.ManageChannels]))
+          throw problem("Dans les permissions de ce vocal, autorisez le bot à voir le salon, à s’y connecter et à le gérer.");
         if (spec.target === "role" && !data.roles?.has(target)) throw problem("Ce rôle est introuvable.");
         if (spec.target === "category" && data.channels.get(target)?.type !== ChannelType.GuildCategory)
           throw problem("Cette catégorie est introuvable.");
