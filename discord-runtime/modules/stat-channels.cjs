@@ -190,12 +190,15 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
             continue;
           }
           try {
-            await channel.setName(name, "Actualisation des statistiques MXRP");
+            await guild.client.rest.patch(`/channels/${channel.id}`, {
+              body: {name}, reason: "Actualisation des statistiques MXRP",
+            });
             details.set(key, {value, updated: Date.now(), health: ""});
           } catch (error) {
-            const renameError = Number(error.code) === 50013
-              ? "Discord refuse le renommage. Donne au bot la permission Gérer les salons sur ce vocal."
-              : "Impossible de renommer le salon.";
+            const code = error.code || error.status;
+            const renameError = [50001, 50013, 403].includes(Number(code))
+              ? "Discord refuse le renommage. Vérifie que le bot peut voir et gérer ce vocal."
+              : `Impossible de renommer le salon${code ? ` (Discord ${code})` : ""}.`;
             details.set(key, {...current, value, updated: Date.now(), health: renameError, renameError});
             console.warn("Actualisation des statistiques MXRP", id, entry.channel, error.code || error.name);
           }
