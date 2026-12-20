@@ -55,7 +55,7 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
   const guilds = read(file, {});
   const active = new Set();
   const details = new Map();
-  let running = false;
+  let pendingTick = Promise.resolve();
   const keyFor = (guild, channel) => `${guild}:${channel}`;
   const status = id => ({membersEnabled, kinds, entries: (guilds[id] || []).map(entry => ({
     ...entry, ...details.get(keyFor(id, entry.channel)),
@@ -68,7 +68,8 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
 
   async function configure(guild, body) {
     if (body.action === "refresh") {
-      if (!active.has(guild.id)) await tick(guild);
+      if (active.has(guild.id)) throw problem("Un compteur est en cours de modification. Réessayez dans un instant.");
+      await tick(guild);
       return status(guild.id);
     }
     if (active.has(guild.id)) throw problem("Un compteur est déjà en cours de modification. Réessayez dans un instant.");
@@ -142,59 +143,69 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
     }
   }
 
-  async function tick(selectedGuild) {
-    if (running) return;
-    running = true;
-    try {
-      for (const [id, entries] of Object.entries(guilds)) {
-        if (selectedGuild && id !== selectedGuild.id) continue;
-        const guild = selectedGuild || client.guilds.cache.get(id);
-        if (!guild?.available || (!selectedGuild && active.has(id)) || !entries.length) continue;
-        try {
-          const data = await snapshot(guild, entries, membersEnabled);
-          for (const entry of entries) {
-            if ((!selectedGuild && active.has(id)) || !guilds[id]?.includes(entry)) continue;
-            const key = keyFor(id, entry.channel);
-            const current = details.get(key);
-            const channel = data.channels.get(entry.channel);
-            const value = count(guild, entry, data);
-            if (!channel || !Number.isInteger(value)) {
-              details.set(key, {...current, health: channel ? "Statistique temporairement indisponible." : "Salon vocal introuvable."});
-              continue;
-            }
-            const name = channelName(entry.prefix, value);
-            if (channel.name === name) {
-              details.set(key, {...current, value, health: ""});
-              continue;
-            }
-            if (Date.now() - (current?.updated || 0) < interval) {
-              details.set(key, {...current, value, health: "Renommage en attente du délai Discord."});
-              continue;
-            }
-            try {
-              await channel.setName(name, "Actualisation des statistiques MXRP");
-              details.set(key, {value, updated: Date.now(), health: ""});
-            } catch (error) {
-              details.set(key, {...current, updated: Date.now(), health: "Impossible de renommer le salon."});
-              console.warn("Actualisation des statistiques MXRP", id, entry.channel, error.code || error.name);
-            }
+  function tick(selectedGuild) {
+    const next = pendingTick.then(() => updateCounters(selectedGuild));
+    pendingTick = next.catch(error => console.warn("Statistiques MXRP", error.code || error.name));
+    return next;
+  }
+
+  async function updateCounters(selectedGuild) {
+    for (const [id, entries] of Object.entries(guilds)) {
+      if (selectedGuild && id !== selectedGuild.id) continue;
+      const guild = selectedGuild || client.guilds.cache.get(id);
+      if (!guild?.available || (!selectedGuild && active.has(id)) || !entries.length) continue;
+      try {
+        const data = await snapshot(guild, entries, membersEnabled);
+        for (const entry of entries) {
+          if ((!selectedGuild && active.has(id)) || !guilds[id]?.includes(entry)) continue;
+          const key = keyFor(id, entry.channel);
+          const current = details.get(key);
+          const channel = data.channels.get(entry.channel);
+          const value = count(guild, entry, data);
+          if (!channel || !Number.isInteger(value)) {
+            details.set(key, {...current, health: channel ? "Statistique temporairement indisponible." : "Salon vocal introuvable."});
+            continue;
           }
-        } catch (error) {
-          for (const entry of entries) {
-            const key = keyFor(id, entry.channel);
-            details.set(key, {...details.get(key), health: "Lecture des statistiques indisponible sur Discord."});
+          const name = channelName(entry.prefix, value);
+          if (channel.name === name) {
+            details.set(key, {...current, value, health: ""});
+            continue;
           }
-          console.warn("Statistiques Discord indisponibles", id, error.code || error.name);
+          if (Date.now() - (current?.updated || 0) < interval) {
+            details.set(key, {...current, value, health: "Renommage en attente du délai Discord."});
+            continue;
+          }
+          try {
+            await channel.setName(name, "Actualisation des statistiques MXRP");
+            details.set(key, {value, updated: Date.now(), health: ""});
+          } catch (error) {
+            details.set(key, {...current, updated: Date.now(), health: Number(error.code) === 50013
+              ? "Discord refuse le renommage. Donne au bot la permission Gérer les salons sur ce vocal."
+              : "Impossible de renommer le salon."});
+            console.warn("Actualisation des statistiques MXRP", id, entry.channel, error.code || error.name);
+          }
         }
+      } catch (error) {
+        for (const entry of entries) {
+          const key = keyFor(id, entry.channel);
+          details.set(key, {...details.get(key), health: "Lecture des statistiques indisponible sur Discord."});
+        }
+        console.warn("Statistiques Discord indisponibles", id, error.code || error.name);
       }
-    } finally {
-      running = false;
     }
   }
 
   function start() {
-    void tick();
-    setInterval(() => void tick(), 60_000).unref();
+    let automaticUpdate = false;
+    const refresh = () => {
+      if (automaticUpdate) return;
+      automaticUpdate = true;
+      const update = tick();
+      const done = () => { automaticUpdate = false; };
+      void update.then(done, done);
+    };
+    refresh();
+    setInterval(refresh, 60_000).unref();
   }
 
   return {status, configure, start};
