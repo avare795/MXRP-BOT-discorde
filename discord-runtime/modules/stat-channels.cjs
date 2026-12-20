@@ -14,7 +14,14 @@ const idPattern = /^\d{16,22}$/;
 const interval = 10 * 60 * 1000;
 const problem = message => Object.assign(new Error(message), {publicMessage: message});
 const validId = value => typeof value === "string" && idPattern.test(value);
-const channelName = (prefix, number) => `${prefix} · ${String(number).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f")}`;
+const channelName = (prefix, number, separator = " · ") => `${prefix}${separator}${String(number).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f")}`;
+const counterSuffix = /([ \u00a0\u202f]*·[ \u00a0\u202f]*)\d+(?:[ \u00a0\u202f]\d{3})*$/;
+function counterNameParts(name) {
+  const suffix = counterSuffix.exec(name);
+  return suffix && suffix.index > 0
+    ? {prefix: name.slice(0, suffix.index), separator: suffix[1]}
+    : {prefix: name, separator: " · "};
+}
 const channelCount = channels => [...channels.values()].filter(channel => channel && channel.type !== ChannelType.GuildCategory && !channel.isThread()).length;
 
 async function snapshot(guild, counters, membersEnabled) {
@@ -110,7 +117,7 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
       if (!["new", "existing"].includes(mode)) throw problem("Choisissez comment ajouter le salon vocal.");
       const existing = mode === "existing" && entries.find(entry => entry.channel === body.channel);
       if (editing && !existing) throw problem("Ce compteur est introuvable.");
-      if (existing && existing.kind === body.kind && existing.target === target && existing.prefix === prefix) {
+      if (!editing && existing && existing.kind === body.kind && existing.target === target && existing.prefix === prefix) {
         await tick(guild);
         return status(guild.id);
       }
@@ -136,6 +143,8 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
         if (spec.target === "category" && data.channels.get(target)?.type !== ChannelType.GuildCategory)
           throw problem("Cette catégorie est introuvable.");
         entry.channel = channel.id;
+        const livePrefix = counterNameParts(channel.name).prefix;
+        if (editing && prefix !== livePrefix) entry.pendingPrefix = prefix;
         persist(guild.id, existing ? entries.map(item => item === existing ? entry : item) : [...entries, entry]);
         await tick(guild);
         return status(guild.id);
@@ -172,34 +181,38 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
             details.set(key, {...current, health: channel ? "Statistique temporairement indisponible." : "Salon vocal introuvable."});
             continue;
           }
-          const prefix = entry.prefix.includes("�")
-            ? channel.name.replace(/ · \d[\d\u202f ]*$/, "")
-            : entry.prefix;
-          if (prefix !== entry.prefix && prefix && !prefix.includes("�")) {
-            persist(id, guilds[id].map(item => item === entry ? {...entry, prefix} : item));
-          }
-          const name = channelName(prefix, value);
+          const parts = counterNameParts(channel.name);
+          const prefix = entry.pendingPrefix || parts.prefix;
+          const name = channelName(prefix, value, parts.separator);
+          const clearPendingPrefix = () => {
+            if (entry.pendingPrefix && guilds[id]?.includes(entry)) {
+              const {pendingPrefix, ...saved} = entry;
+              persist(id, guilds[id].map(item => item === entry ? saved : item));
+            }
+          };
           if (channel.name === name) {
-            details.set(key, {...current, value, health: "", renameError: ""});
+            clearPendingPrefix();
+            details.set(key, {...current, prefix, value, health: "", renameError: ""});
             continue;
           }
           if (Date.now() - (current?.updated || 0) < interval) {
             const remaining = Math.ceil((interval - (Date.now() - current.updated)) / 60_000);
             const retry = `Nouvel essai automatique dans environ ${remaining} min.`;
-            details.set(key, {...current, value, health: [current.renameError, retry].filter(Boolean).join(" ")});
+            details.set(key, {...current, prefix, value, health: [current.renameError, retry].filter(Boolean).join(" ")});
             continue;
           }
           try {
             await guild.client.rest.patch(`/channels/${channel.id}`, {
               body: {name}, reason: "Actualisation des statistiques MXRP",
             });
-            details.set(key, {value, updated: Date.now(), health: ""});
+            clearPendingPrefix();
+            details.set(key, {prefix, value, updated: Date.now(), health: ""});
           } catch (error) {
             const code = error.code || error.status;
             const renameError = [50001, 50013, 403].includes(Number(code))
               ? "Discord refuse le renommage. Vérifie que le bot peut voir et gérer ce vocal."
               : `Impossible de renommer le salon${code ? ` (Discord ${code})` : ""}.`;
-            details.set(key, {...current, value, updated: Date.now(), health: renameError, renameError});
+            details.set(key, {...current, prefix, value, updated: Date.now(), health: renameError, renameError});
             console.warn("Actualisation des statistiques MXRP", id, entry.channel, error.code || error.name);
           }
         }
