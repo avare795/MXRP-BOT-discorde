@@ -99,7 +99,7 @@ final class Announcements {
         if (attachment) {
             String encoded = body.getString("image");
             if (encoded.length() > 11184812) throw new IllegalArgumentException("Image limitée à 8 Mo.");
-            byte[] data = java.util.Base64.getDecoder().decode(encoded);
+            byte[] data = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
             if (data.length > 8 * 1024 * 1024) throw new IllegalArgumentException("Image limitée à 8 Mo.");
             String image = imageType(data);
             String filename = "annonce." + image.replace("jpeg", "jpg");

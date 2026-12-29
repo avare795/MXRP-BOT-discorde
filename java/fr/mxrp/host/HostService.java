@@ -43,10 +43,8 @@ public final class HostService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         var prefs = getSharedPreferences("host", MODE_PRIVATE);
         if (!prefs.getBoolean("running", false)) { stopSelf(); return START_NOT_STICKY; }
-        var manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("host", "Hébergement MXRP", NotificationManager.IMPORTANCE_LOW));
         var open = PendingIntent.getActivity(this, 1, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        startForeground(1, new Notification.Builder(this, "host")
+        startForeground(1, Compat.notification(this, "host", "Hébergement MXRP", 2)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("MXRP BOT discorde")
             .setContentText("Hébergement Discord actif")

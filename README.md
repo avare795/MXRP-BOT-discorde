@@ -4,7 +4,7 @@ MXRP is an Android app for hosting multiple Discord bots and managing their serv
 
 ## Install MXRP and open the dashboard
 
-1. Download the signed APK from [GitHub Releases](https://github.com/avare795/MXRP-BOT-discorde/releases/latest) and install it on Android 8 or later.
+1. Download the signed APK from [GitHub Releases](https://github.com/avare795/MXRP-BOT-discorde/releases/latest) and install it on Android 7 or later.
 2. Open MXRP on the phone and set a dashboard password. On a PC connected to the same Wi-Fi network, open the HTTPS address shown in the app. MXRP uses port 8765. If the browser warns about the local certificate, compare its SHA-256 fingerprint with the one displayed on the phone.
 3. In the dashboard's connections and settings section, add your bot and invite it to your Discord server. The setup guide explains which permissions the bot needs and how to enable the Server Members and Message Content intents.
 

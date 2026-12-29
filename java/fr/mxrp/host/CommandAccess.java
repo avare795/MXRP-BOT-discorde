@@ -1,30 +1,24 @@
 package fr.mxrp.host;
 
 import org.json.*;
-import java.io.IOException;
-import java.nio.file.*;
+import java.io.*;
 import java.util.Set;
 
 final class CommandAccess {
     private static final Set<String> STAFF_NAMES = Set.of("Owner", "Staff", "Staff MXB", "Staff boutique");
-    private final Path directory;
+    private final File directory;
 
-    CommandAccess(Path directory) { this.directory = directory; }
+    CommandAccess(File directory) { this.directory = directory; }
 
-    private Path file(String guild) { return directory.resolve("command-access-" + Discord.id(guild) + ".json"); }
+    private File file(String guild) { return new File(directory, "command-access-" + Discord.id(guild) + ".json"); }
 
     JSONObject read(String guild) throws IOException, JSONException {
-        try { return new JSONObject(new String(Files.readAllBytes(file(guild)), java.nio.charset.StandardCharsets.UTF_8)); }
-        catch (NoSuchFileException absent) { return new JSONObject(); }
+        File policy = file(guild);
+        return policy.isFile() ? new JSONObject(Compat.readText(policy)) : new JSONObject();
     }
 
     private void write(String guild, JSONObject policy) throws IOException {
-        Files.createDirectories(directory);
-        var temporary = Files.createTempFile(directory, "command-access-", ".tmp");
-        try {
-            Files.write(temporary, policy.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            Files.move(temporary, file(guild), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } finally { Files.deleteIfExists(temporary); }
+        Compat.replace(file(guild), policy.toString());
     }
 
     synchronized void setStaff(String guild, String staff) throws Exception {

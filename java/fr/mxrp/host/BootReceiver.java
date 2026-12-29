@@ -9,6 +9,6 @@ public final class BootReceiver extends BroadcastReceiver {
         boolean restart = Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
             || Intent.ACTION_BOOT_COMPLETED.equals(action) && prefs.getBoolean("boot", false);
         if (restart && prefs.getBoolean("running", false))
-            context.startForegroundService(new Intent(context, HostService.class));
+            Compat.startHosting(context);
     }
 }

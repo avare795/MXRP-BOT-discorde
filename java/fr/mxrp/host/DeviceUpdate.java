@@ -83,12 +83,10 @@ final class DeviceUpdate {
         var notifications = app.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()) return;
         try {
-            notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Mises à jour MXRP",
-                NotificationManager.IMPORTANCE_DEFAULT));
             var intent = new Intent(app, MainActivity.class).putExtra(INSTALL_EXTRA, apk.getName())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             var open = PendingIntent.getActivity(app, 24, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            notifications.notify(240, new Notification.Builder(app, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done)
+            notifications.notify(240, Compat.notification(app, CHANNEL, "Mises à jour MXRP", 3).setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle("MXRP " + version + " prêt à installer").setContentText("Touche pour ouvrir l’installateur Android.")
                 .setAutoCancel(true).setContentIntent(open).build());
         } catch (SecurityException ignored) {}

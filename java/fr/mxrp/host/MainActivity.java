@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
                 .putBoolean("lan", true).putBoolean("boot", true).putBoolean("running", true).apply();
         }
         if (prefs.getBoolean("running", false) && !HostService.state.equals("Hébergement actif"))
-            startForegroundService(new Intent(this, HostService.class));
+            Compat.startHosting(this);
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         var scroll = new ScrollView(this);
@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
         var password = new EditText(this);
         password.setSingleLine();
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        if (Build.VERSION.SDK_INT >= 26) password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         password.setHint("Nouveau mot de passe");
         password.setHintTextColor(0xff8395a9);
         password.setTextColor(TEXT);
@@ -268,9 +268,8 @@ public final class MainActivity extends Activity {
 
     private void chooseUpdate() {
         try {
-            if (!getPackageManager().canRequestPackageInstalls()) {
-                startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + getPackageName())), ALLOW_INSTALL);
+            if (!Compat.canInstall(this)) {
+                startActivityForResult(Compat.installSettings(this), ALLOW_INSTALL);
                 return;
             }
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -285,7 +284,7 @@ public final class MainActivity extends Activity {
         if (request == ALLOW_INSTALL) {
             var apk = pendingInstall;
             pendingInstall = null;
-            if (getPackageManager().canRequestPackageInstalls()) {
+            if (Compat.canInstall(this)) {
                 if (apk == null) chooseUpdate();
                 else launchInstaller(apk);
             }
@@ -345,11 +344,10 @@ public final class MainActivity extends Activity {
     }
 
     private void launchInstaller(File apk) {
-        if (!getPackageManager().canRequestPackageInstalls()) {
+        if (!Compat.canInstall(this)) {
             pendingInstall = apk;
             try {
-                startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + getPackageName())), ALLOW_INSTALL);
+                startActivityForResult(Compat.installSettings(this), ALLOW_INSTALL);
             } catch (ActivityNotFoundException error) {
                 pendingInstall = null;
                 updateMessage("Autorise MXRP à ouvrir l’installateur dans les réglages Android.");
@@ -368,7 +366,7 @@ public final class MainActivity extends Activity {
     private void saveHostOptions() {
         prefs.edit().putBoolean("lan", lan.isChecked()).putBoolean("boot", boot.isChecked())
             .putBoolean("stayAwake", stayAwake.isChecked()).putBoolean("running", true).apply();
-        startForegroundService(new Intent(this, HostService.class));
+        Compat.startHosting(this);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
         Toast.makeText(this, "Options enregistrées", Toast.LENGTH_SHORT).show();

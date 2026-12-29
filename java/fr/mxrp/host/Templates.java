@@ -959,8 +959,9 @@ final class Templates {
     }
 
     static String digest(String value) throws Exception {
-        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        return android.util.Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)),
+            android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
     }
     private JSONObject overwrite(String id, int type, long allow, long deny) throws JSONException {
         return Discord.obj("id", id, "type", type, "allow", String.valueOf(allow), "deny", String.valueOf(deny));

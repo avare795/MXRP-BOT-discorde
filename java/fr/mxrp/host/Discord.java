@@ -4,7 +4,6 @@ import android.content.SharedPreferences;
 import okhttp3.*;
 import org.json.*;
 import java.io.IOException;
-import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -453,7 +452,7 @@ final class Discord {
             String path = "/channels/" + journal + "/messages";
             var mentions = obj("parse", array());
             var embed = obj("title", action, "description", target + "\nPar <@" + actor + ">" + (reason.isEmpty() ? "" : "\nMotif : " + reason),
-                "color", 0xb9b9b9, "timestamp", Instant.now().toString());
+                "color", 0xb9b9b9, "timestamp", Compat.now());
             if (target.matches("<@[0-9]{16,22}>")) {
                 try {
                     String user = target.substring(2, target.length() - 1);
@@ -502,7 +501,7 @@ final class Discord {
             case "avertir": rest("GET", root + "/members/" + target, null); break;
             case "timeout":
                 if (minutes < 1 || minutes > 40320) throw new IllegalArgumentException("Timeout de 1 à 40 320 minutes.");
-                call("PATCH", root + "/members/" + target, obj("communication_disabled_until", Instant.now().plusSeconds(minutes * 60L).toString()), true, audit); break;
+                call("PATCH", root + "/members/" + target, obj("communication_disabled_until", Compat.isoTime(System.currentTimeMillis() + minutes * 60000L)), true, audit); break;
             case "lever-timeout":
                 call("PATCH", root + "/members/" + target, obj("communication_disabled_until", JSONObject.NULL), true, audit); break;
             case "expulser": call("DELETE", root + "/members/" + target, null, true, audit); break;
@@ -519,10 +518,10 @@ final class Discord {
         if (!guild.equals(info.optString("guild_id"))) throw new IllegalArgumentException("Salon hors du serveur sélectionné.");
         var messages = (JSONArray)rest("GET", "/channels/" + channel + "/messages?limit=" + count, null);
         var recent = array();
-        Instant cutoff = Instant.now().minusSeconds(14 * 86400L - 60);
+        long cutoff = System.currentTimeMillis() - (14 * 86400L - 60) * 1000;
         for (int i = 0; i < messages.length(); i++) {
             var entry = messages.getJSONObject(i);
-            if (Instant.parse(entry.getString("timestamp")).isAfter(cutoff)) recent.put(entry.getString("id"));
+            if (Compat.time(entry.getString("timestamp")) > cutoff) recent.put(entry.getString("id"));
         }
         if (recent.length() == 1) rest("DELETE", "/channels/" + channel + "/messages/" + recent.getString(0), null);
         if (recent.length() > 1) rest("POST", "/channels/" + channel + "/messages/bulk-delete", obj("messages", recent));
@@ -532,7 +531,7 @@ final class Discord {
     }
     synchronized void log(String guild, String action, String target, String actor, String reason) throws JSONException {
         var previous = new JSONArray(prefs.getString("journal:" + guild, "[]"));
-        var next = array(obj("date", Instant.now().toString(), "action", action, "target", target, "actor", actor, "reason", reason));
+        var next = array(obj("date", Compat.now(), "action", action, "target", target, "actor", actor, "reason", reason));
         for (int i = 0; i < Math.min(previous.length(), 199); i++) next.put(previous.get(i));
         prefs.edit().putString("journal:" + guild, next.toString()).apply();
     }

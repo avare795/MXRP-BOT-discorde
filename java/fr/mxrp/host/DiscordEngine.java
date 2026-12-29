@@ -6,7 +6,6 @@ import android.net.LocalSocketAddress;
 import org.json.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
 import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
@@ -31,7 +30,7 @@ final class DiscordEngine {
         home = BotProfiles.MAIN.equals(profile) ? shared : new File(app.getFilesDir(), "m-" + profile);
         runtime = new File(shared, "runtime-" + VERSION);
         panel = new File(home, ".bot-dashboard");
-        commands = new CommandAccess(panel.toPath());
+        commands = new CommandAccess(panel);
     }
     CommandAccess commandAccess() { return commands; }
     void start() {
@@ -52,7 +51,7 @@ final class DiscordEngine {
         executor.execute(() -> {
             synchronized (this) {
                 if (process != null) {
-                    process.destroyForcibly();
+                    Compat.stop(process);
                     process = null;
                 }
             }
@@ -66,26 +65,26 @@ final class DiscordEngine {
     private void unpackOnce() throws IOException {
         File installed = new File(runtime, ".installed");
         if (installed.exists()) return;
-        Files.createDirectories(runtime.toPath());
+        Compat.directory(runtime);
         String prefix = runtime.getCanonicalPath() + File.separator;
         try (var zip = new ZipInputStream(app.getAssets().open("discord-runtime.zip"))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 File target = new File(runtime, entry.getName());
                 if (!target.getCanonicalPath().startsWith(prefix)) throw new IOException("Entrée de programme invalide");
-                if (entry.isDirectory()) Files.createDirectories(target.toPath());
+                if (entry.isDirectory()) Compat.directory(target);
                 else {
-                    Files.createDirectories(target.getParentFile().toPath());
-                    Files.copy(zip, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    Compat.directory(target.getParentFile());
+                    try (var output = new FileOutputStream(target)) { Compat.copy(zip, output); }
                 }
             }
         }
-        Files.createFile(installed.toPath());
+        if (!installed.createNewFile()) throw new IOException("Installation du moteur non validée");
         // Each version unpacks its own copy. Remove the previous ones to free the phone's storage.
         File[] folders = runtime.getParentFile().listFiles((parent, name) -> name.startsWith("runtime-") && !name.equals(runtime.getName()));
         if (folders != null) for (File folder : folders) deleteTree(folder);
     }
-    private static void deleteTree(File target) {
-        if (!Files.isSymbolicLink(target.toPath())) {
+    private static void deleteTree(File target) throws IOException {
+        if (!Compat.link(target)) {
             File[] children = target.listFiles();
             if (children != null) for (File child : children) deleteTree(child);
         }
@@ -97,21 +96,18 @@ final class DiscordEngine {
             unpack();
             synchronized (this) {
             if (closed || liveProcess()) return;
-            Files.createDirectories(panel.toPath());
+            Compat.directory(panel);
             File launcher = new File(app.getApplicationInfo().nativeLibraryDir, "libmxrpnode.so");
             File log = new File(panel, "moteur.log");
-            if (log.length() > 262144) Files.deleteIfExists(log.toPath());
+            if (log.length() > 262144) log.delete();
             var builder = new ProcessBuilder(launcher.getPath(), new File(runtime, "modules/host-entry.cjs").getPath());
             builder.directory(runtime);
             builder.environment().put("LD_LIBRARY_PATH", launcher.getParent());
             builder.environment().put("MXRP_DATA", home.getPath());
             builder.redirectErrorStream(true);
-            builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
-            var tokenFile = new File(panel, "discord-bot-token.json");
-            var staging = new File(panel, "discord-bot-token.tmp");
-            Files.write(staging.toPath(), Discord.obj("token", advancedEnabled() ? token : "").toString().getBytes(StandardCharsets.UTF_8));
-            Files.move(staging.toPath(), tokenFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Compat.replace(new File(panel, "discord-bot-token.json"), Discord.obj("token", advancedEnabled() ? token : "").toString());
             process = builder.start();
+            Compat.log(process, log);
             bridgeVerified = false;
             android.util.Log.i("MXRPHost", "Moteur Discord lancé");
             status = token.isEmpty() ? "Jeton Discord à configurer" : "Moteur MXRP lancé";
@@ -126,7 +122,7 @@ final class DiscordEngine {
     }
     private synchronized void watch(Process started) {
         if (closed || process != started ) return;
-        if (!started.isAlive()) {
+        if (!Compat.alive(started)) {
             android.util.Log.w("MXRPHost", "Moteur Discord arrêté, code " + started.exitValue());
             status = "Moteur MXRP • relance";
             executor.schedule(this::launch, 10, TimeUnit.SECONDS);
@@ -145,25 +141,22 @@ final class DiscordEngine {
     synchronized void close() {
         closed = true;
         executor.shutdownNow();
-        if (process != null) process.destroyForcibly();
+        if (process != null) Compat.stop(process);
     }
     String status() { return status; }
     private boolean liveProcess() {
         Process active = process;
-        return active != null && active.isAlive();
+        return active != null && Compat.alive(active);
     }
     boolean running() { return advancedEnabled() && liveProcess(); }
     private File webhooksFile() { return new File(panel, "ragdoll-webhooks.json"); }
     private JSONObject readWebhooks() throws Exception {
         File path = webhooksFile();
-        return path.isFile() ? new JSONObject(new String(Files.readAllBytes(path.toPath()), StandardCharsets.UTF_8))
+        return path.isFile() ? new JSONObject(Compat.readText(path))
             : Discord.obj("active", true, "channels", Discord.array());
     }
     private void saveWebhooks(JSONObject settings) throws Exception {
-        Files.createDirectories(panel.toPath());
-        var temp = new File(panel, "ragdoll-webhooks.tmp");
-        Files.write(temp.toPath(), settings.toString().getBytes(StandardCharsets.UTF_8));
-        Files.move(temp.toPath(), webhooksFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
+        Compat.replace(webhooksFile(), settings.toString());
     }
     synchronized JSONObject webhookStatus() throws Exception {
         var settings = readWebhooks();
@@ -214,7 +207,7 @@ final class DiscordEngine {
         }
         if (index < 0 && channels.length() >= 30) throw new IllegalArgumentException("Limite de 30 salons.");
         var payload = Discord.obj("label", label, "url", url, "mention", mention, "role", role,
-            "since", previous.optString("since", java.time.Instant.now().toString()),
+            "since", previous.optString("since", Compat.now()),
             "id", previous.optString("id", java.util.UUID.randomUUID().toString()));
         if (index < 0) channels.put(payload);
         else channels.put(index, payload);
@@ -223,7 +216,7 @@ final class DiscordEngine {
     }
     JSONObject invite() throws Exception {
         File file = new File(panel, "discord-app.json");
-        return file.isFile() ? new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)) : new JSONObject();
+        return file.isFile() ? new JSONObject(Compat.readText(file)) : new JSONObject();
     }
     JSONObject connections() throws Exception {
         var lines = new JSONArray();

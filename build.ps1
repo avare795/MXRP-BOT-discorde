@@ -28,7 +28,7 @@ function Run-Tool {
 $source = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'java') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)
 Run-Tool (Join-Path $jdk 'javac.exe') (@('--release', '11', '-encoding', 'UTF-8', '-classpath', ((@($platform) + $libs) -join ';'), '-d', $classes.FullName) + $source)
 $classFiles = @(Get-ChildItem -LiteralPath $classes.FullName -Recurse -Filter '*.class' | Select-Object -ExpandProperty FullName)
-Run-Tool (Join-Path $sdk 'd8.bat') (@('--release', '--min-api', '26', '--lib', $platform, '--output', $dex.FullName) + $classFiles + $libs)
+Run-Tool (Join-Path $sdk 'd8.bat') (@('--release', '--min-api', '24', '--lib', $platform, '--output', $dex.FullName) + $classFiles + $libs)
 $unsigned = Join-Path $build.FullName 'unsigned.apk'
 $aligned = Join-Path $build.FullName 'aligned.apk'
 $resources = Join-Path $build.FullName 'resources.zip'

@@ -28,7 +28,7 @@ final class BotToken {
             int separator = storedToken.indexOf('.');
             if (separator > 0) {
                 try {
-                    byte[] decoded = java.util.Base64.getUrlDecoder().decode(storedToken.substring(0, separator));
+                    byte[] decoded = android.util.Base64.decode(storedToken.substring(0, separator), android.util.Base64.URL_SAFE);
                     expected = new String(decoded, java.nio.charset.StandardCharsets.US_ASCII);
                 } catch (IllegalArgumentException ignored) {}
             }
