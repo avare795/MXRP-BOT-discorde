@@ -28,7 +28,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The phone runs Node.js 18.20.4, so run the tests with Node 18. GitHub Actions runs them on every push.
+Use Node 20 or later locally. On every push, GitHub Actions converts the modules as `prepare.ps1` does and tests them with Node 18.20.4, the version used on the phone.
 
 ## Build on Windows
 

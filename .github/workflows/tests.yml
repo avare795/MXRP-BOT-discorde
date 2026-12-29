@@ -11,11 +11,13 @@ jobs:
       run:
         working-directory: discord-runtime
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 18.20.4
       - run: npm ci --ignore-scripts
+      - name: Convert modules as prepare.ps1 does for the phone
+        run: node prepare-unicode.cjs .
       - run: npm test
       - name: Check every script
         run: for file in modules/*.cjs ../assets/*.js; do node --check "$file"; done
