@@ -7,6 +7,7 @@
     for (const id of ids) {
       if (id === "editor-preview" && preview) continue;
       const copy = byId(id).cloneNode(true);
+      if (id !== "editor-toolbar") copy.open = false;
       for (const node of [copy, ...copy.querySelectorAll("[id]")]) {
         controls.set(node.id, node);
         node.id = input.id + "-" + node.id;
@@ -64,7 +65,7 @@
       populate([], "Choisir");
       const guild = server.value;
       const query = search.value.trim();
-      if (!guild) { status.textContent = uiText("Choisissez d’abord un serveur."); return; }
+      if (!guild) { status.textContent = uiText("Choisis d’abord un serveur."); return; }
       if (kind.value === "user" && query.length < 2) {
         status.textContent = uiText("Saisis au moins deux caractères du pseudo.");
         return;
@@ -157,17 +158,18 @@
       prefixLines(size.value, true);
       size.selectedIndex = 0;
     });
-    control("editor-link").addEventListener("click", () => {
+    control("editor-link").addEventListener("click", async () => {
       if (input.disabled) return;
-      const value = window.prompt("Adresse du lien (https://…)");
+      const {selectionStart, selectionEnd} = input;
+      const value = await ask("Adresse du lien (https://…)", {accept: "Insérer", input: true});
+      input.setSelectionRange(selectionStart, selectionEnd);
       if (!value) return;
       let url;
       try {
         url = new URL(value);
         if (!["https:", "http:"].includes(url.protocol)) throw new Error();
       } catch {
-        document.getElementById("notice").textContent = "Saisissez une adresse HTTP ou HTTPS valide.";
-        document.getElementById("notice").hidden = false;
+        notice("Saisis une adresse HTTP ou HTTPS valide.", "error");
         return;
       }
       const label = input.value.slice(input.selectionStart, input.selectionEnd).replace(/[\[\]\r\n]/g, "") || "Lien";
@@ -236,7 +238,7 @@
       serverSearch.value = "";
       serverEntries = [];
       serverGrid.replaceChildren();
-      serverStatus.textContent = guild ? "Chargement…" : "Choisissez d’abord un serveur.";
+      serverStatus.textContent = guild ? "Chargement…" : "Choisis d’abord un serveur.";
       if (!guild) return;
       try {
         const response = await fetch(`/mxrp/api/annonces/emojis/${guild}`, {headers: botProfileHeaders});
@@ -288,7 +290,7 @@
     function preview() {
       rendered.replaceChildren();
       if (!input.value) {
-        rendered.textContent = "Votre message apparaîtra ici.";
+        rendered.textContent = "Ton message apparaîtra ici.";
         return;
       }
       for (const line of input.value.split("\n")) {

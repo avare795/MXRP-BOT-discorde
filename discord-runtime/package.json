@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "test": "node --test tests/modules.test.cjs"
+  },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",
     "discord.js": "14.28.1",

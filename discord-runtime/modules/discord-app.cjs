@@ -1,5 +1,5 @@
 const {createHash} = require("node:crypto");
-const {appendFileSync, readFileSync, renameSync, statSync, writeFileSync} = require("node:fs");
+const {appendFileSync, renameSync, statSync} = require("node:fs");
 const {homedir} = require("node:os");
 const {setTimeout: delay} = require("node:timers/promises");
 const {join} = require("node:path");
@@ -7,6 +7,7 @@ const {
   ChannelType, Client, Events, GatewayIntentBits, InteractionContextType,
   MessageFlags, Partials, PermissionFlagsBits, SlashCommandBuilder,
 } = require("discord.js");
+const {read, save} = require("./storage.cjs");
 const {commandAccess} = require("./command-access.cjs");
 const {registerTickets} = require("./tickets.cjs");
 const {registerGiveaways} = require("./giveaways.cjs");
@@ -95,21 +96,6 @@ const invitePermissions = [
   PermissionFlagsBits.SendMessagesInThreads,
   PermissionFlagsBits.Administrator,
 ].reduce((sum, flag) => sum | flag, 0n);
-
-function read(file, fallback) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return fallback;
-    throw error;
-  }
-}
-
-function save(file, value) {
-  const temp = file + ".tmp";
-  writeFileSync(temp, JSON.stringify(value), {mode: 0o600});
-  renameSync(temp, file);
-}
 
 const servers = read(stateFile, {});
 const roadmaps = read(roadmapFile, {});
@@ -306,7 +292,7 @@ client.on(Events.InteractionCreate, async interaction => {
       .map(name => interaction.options.getRole(name)).filter(Boolean);
     const mention = (isRoadmap ? null : interaction.options.getString("mention")) || (roles.length ? "role" : "none");
     if ((["role", "both"].includes(mention)) !== Boolean(roles.length) || roles.some(role => role.id === id)) {
-      await reply("Choisissez entre un et cinq rôles, ou sélectionnez @everyone sans ajouter de rôle.");
+      await reply("Choisis entre un et cinq rôles, ou sélectionne @everyone sans ajouter de rôle.");
       return;
     }
     await interaction.deferReply({flags: MessageFlags.Ephemeral});
@@ -316,7 +302,7 @@ client.on(Events.InteractionCreate, async interaction => {
       guild.members.fetchMe({force: true}),
     ]);
     if (!target?.isSendable()) {
-      await reply(`Je n’arrive pas à accéder à <#${channel.id}>. Vérifiez que le bot peut voir ce salon.`);
+      await reply(`Je n’arrive pas à accéder à <#${channel.id}>. Vérifie que le bot peut voir ce salon.`);
       return;
     }
     const botPermissions = target.permissionsFor(member);
@@ -340,7 +326,7 @@ client.on(Events.InteractionCreate, async interaction => {
     await reply(`La dernière release disponible sera publiée dans <#${channel.id}> si elle n’y a pas déjà été annoncée. Mention pour les prochaines releases : ${mentionText(settings) || "aucune"}.`);
   } catch (error) {
     console.error("Commande Discord en échec", error.code || error.name);
-    if (!interaction.replied) await reply("Impossible d’enregistrer cette configuration. Réessayez.").catch(() => {});
+    if (!interaction.replied) await reply("Impossible d’enregistrer cette configuration. Réessaie.").catch(() => {});
   }
 });
 
@@ -451,6 +437,7 @@ async function poll() {
   polling = true;
   try {
     void syncRoadmaps();
+    for (const settings of Object.values(servers)) settings.announced ||= [];
     const targets = Object.entries(servers).filter(([id, settings]) => settings.enabled && client.guilds.cache.has(id));
     if (targets.length === 0) return;
     const releases = await fetchReleases();

@@ -344,7 +344,7 @@ final class TemplateSetup {
         var buttons = ModerationPanel.buttons(base + destination(channels, cfg, "moderationChannel"),
             base + destination(channels, cfg, "ticketPanel"));
         String text = "# 🛡 Modération et configuration\nChoisis une action de modération ou ouvre les réglages du bot. "
-            + "Le menu des réglages s’ouvre en privé et nécessite **Gérer le serveur**.";
+            + "Les formulaires et les réglages s’ouvrent en privé. Ils sont réservés au propriétaire du serveur et au staff.";
         publishMessage(guild, "team-configuration", channel, "Modération et configuration", text, buttons, report);
         bot.prefs.edit().putString("staff-panel-channel:" + guild, channel).apply();
     }

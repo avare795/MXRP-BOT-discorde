@@ -20,7 +20,12 @@ function switchBot(id, stayInSettings = false) {
   sessionStorage.setItem(botProfileKey, id);
   location.reload();
 }
-botProfiles.onchange = () => switchBot(botProfiles.value);
+botProfiles.onchange = () => {
+  const selected = botProfiles.value;
+  if (!unsaved.size) return switchBot(selected);
+  botProfiles.value = chosenBot;
+  void confirmLeaving(() => switchBot(selected));
+};
 
 function showBotSettings(mode) {
   const cancelReplacement = byId("cancel-token-replacement");
@@ -53,6 +58,8 @@ async function loadBotProfiles() {
   botProfiles.value = chosenBot;
   renderHomeBots(profiles, current);
   renderContextIcon(byId("header-bot-icon"), current);
+  renderContextIcon(byId("preview-bot-icon"), current);
+  byId("preview-bot-name").textContent = current.name;
   byId("bot-profile-picker").hidden = false;
   byId("active-bot-name").textContent = current.name;
   renderContextIcon(byId("settings-bot-icon"), current);
@@ -103,8 +110,19 @@ function contextName(entry, tag = "strong") {
   return name;
 }
 headerGuild.onchange = () => {
-  serverContext.value = headerGuild.value;
-  serverContext.dispatchEvent(new Event("change"));
+  const select = () => {
+    serverContext.value = selected;
+    serverContext.dispatchEvent(new Event("change"));
+  };
+  const selected = headerGuild.value;
+  if (!unsaved.size) return select();
+  headerGuild.value = serverContext.value;
+  void confirmLeaving(select);
+};
+byId("header-refresh").onclick = () => {
+  const refresh = () => byId("configuration-refresh").click();
+  if (unsaved.size) void confirmLeaving(refresh);
+  else refresh();
 };
 serverContext.addEventListener("change", () => {
   headerGuild.value = serverContext.value;
@@ -112,7 +130,6 @@ serverContext.addEventListener("change", () => {
 });
 
 function renderHomeBots(profiles, current) {
-  byId("home-server-bot").replaceChildren(contextName(current, "span"));
   byId("home-bots-list").replaceChildren(...profiles.map(profile => {
     const active = profile.id === chosenBot;
     const item = element("li", "");
@@ -181,7 +198,8 @@ function renderHostDirectory() {
     if (typeof host?.name !== "string" || typeof host.origin !== "string"
       || localHostOrigin(host.origin) !== host.origin) return [];
     const row = element("li", "", "home-host-row");
-    const link = element("a", `${host.name} · ${host.origin}`);
+    const link = element("a", "", "home-host-link");
+    link.append(element("strong", host.name), element("small", host.origin.replace("https://", "")));
     link.href = host.origin;
     const remove = element("button", "Retirer", "quiet");
     remove.type = "button";
@@ -228,7 +246,7 @@ byId("home-host-form").onsubmit = event => {
 };
 renderHostDirectory();
 
-byId("home-logout").onclick = () => byId("logout").click();
+byId("home-tab").onclick = goHome;
 document.querySelectorAll("[data-open-module]").forEach(button => {
   button.onclick = () => byId(button.dataset.openModule).click();
 });
@@ -273,9 +291,33 @@ byId("add-bot-form").addEventListener("submit", event => {
 serverContext.addEventListener("change", () => sessionStorage.setItem(serverChoiceKey, serverContext.value));
 let localDashboard = false;
 
-function notice(message = "") {
-  byId("notice").textContent = message;
-  byId("notice").hidden = !message;
+let noticeTimer;
+function notice(message = "", kind = "info") {
+  clearTimeout(noticeTimer);
+  const box = byId("notice");
+  byId("notice-text").textContent = message && uiText(message);
+  box.dataset.kind = kind;
+  box.hidden = !message;
+  if (message && !["error", "busy"].includes(kind)) noticeTimer = setTimeout(notice, 7000);
+}
+byId("notice-close").onclick = () => notice();
+
+const askDialog = byId("ask-dialog");
+function ask(message, {accept = "Confirmer", danger = false, input = false} = {}) {
+  notice();
+  const field = byId("ask-input");
+  byId("ask-message").textContent = uiText(message);
+  byId("ask-accept").textContent = uiText(accept);
+  byId("ask-accept").className = danger ? "danger-solid" : "primary";
+  field.hidden = field.disabled = !input;
+  field.value = input ? "https://" : "";
+  askDialog.returnValue = "";
+  askDialog.showModal();
+  (input ? field : byId(danger ? "ask-cancel" : "ask-accept")).focus();
+  return new Promise(resolve => askDialog.addEventListener("close", () => {
+    const accepted = askDialog.returnValue === "yes";
+    resolve(input ? accepted && field.value.trim() : accepted);
+  }, {once: true}));
 }
 
 async function request(path, body) {
@@ -284,18 +326,58 @@ async function request(path, body) {
     headers: {...botProfileHeaders, "Content-Type": "application/json; charset=utf-8", "X-Bot-Panel": "1"},
     body: JSON.stringify(body),
   } : {headers: botProfileHeaders};
-  const response = await fetch(path, options);
-  const data = await response.json();
+  let response;
+  let data;
+  try {
+    response = await fetch(path, options);
+    data = await response.json();
+  } catch {
+    throw new Error(uiText("Le téléphone MXRP ne répond pas. Vérifie qu’il est allumé, que l’hébergement est actif et que tu es sur le même Wi-Fi."));
+  }
   if (!response.ok) {
     const error = new Error(data.error || "MXRP Host ne répond pas.");
     error.status = response.status;
     if (response.status === 401 && !path.endsWith("/login")) {
-      byId("dashboard-shell").hidden = byId("account-controls").hidden = byId("bot-overview").hidden = byId("device-power").hidden = true;
+      byId("dashboard-shell").hidden = byId("logout").hidden = byId("account-controls").hidden = byId("bot-overview").hidden = byId("device-power").hidden = true;
       login.hidden = false;
     }
     throw error;
   }
+  if (body && /\/configuration\/\d+\//.test(path)) unsaved.delete(lastSubmitted);
   return data;
+}
+
+// Settings changed on screen but not sent to the phone yet.
+const unsaved = new Set();
+let lastSubmitted;
+const trackedForms = ["configuration-tickets", "configuration-members", "configuration-logs", "configuration-social",
+  "self-roles-form", "honeypot-form", "automod-form", "stats-form", "temp-voice-form", "captcha-settings"];
+for (const id of trackedForms) {
+  const form = byId(id);
+  const mark = event => {
+    if (event.target.type !== "search" && event.target.name !== "panel") unsaved.add(form);
+  };
+  form.addEventListener("input", mark);
+  form.addEventListener("change", mark);
+  form.addEventListener("submit", () => { lastSubmitted = form; }, true);
+}
+byId("automod-dialog").addEventListener("input", event => { if (event.target.type !== "search") unsaved.add(byId("automod-form")); });
+addEventListener("beforeunload", event => { if (unsaved.size) event.preventDefault(); });
+let leavingConfirmed = false;
+async function confirmLeaving(retry) {
+  if (!await ask("Des modifications ne sont pas enregistrées. Les abandonner ?", {accept: "Abandonner", danger: true})) return;
+  unsaved.clear();
+  leavingConfirmed = true;
+  try { retry(); } finally { leavingConfirmed = false; }
+}
+for (const area of [byId("navigation"), byId("brand-home")]) {
+  area.addEventListener("click", event => {
+    const target = event.target.closest("button, a");
+    if (!target || !unsaved.size || leavingConfirmed) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void confirmLeaving(() => target.click());
+  }, true);
 }
 
 function element(tag, text, className) {
@@ -359,12 +441,12 @@ function destinationForm(channel = null) {
   if (channel) {
     const remove = element("button", "Retirer le salon");
     remove.type = "button";
-    remove.addEventListener("click", () => {
-      if (!window.confirm(`Retirer « ${channel.label} » des annonces ?`)) return;
+    remove.addEventListener("click", async () => {
+      if (!await ask(`Retirer « ${channel.label} » des annonces ?`, {accept: "Retirer", danger: true})) return;
       perform(async () => {
         await request("/mxrp/api/mxrp-webhook", {id: channel.id, action: "remove"});
         await refresh();
-        notice("Salon retiré.");
+        notice("Salon retiré.", "success");
       });
     });
     buttons.append(remove);
@@ -379,7 +461,7 @@ function destinationForm(channel = null) {
       });
       webhook.value = "";
       await refresh();
-      notice("Salon enregistré.");
+      notice("Salon enregistré.", "success");
     });
   });
   settings.append(form);
@@ -450,6 +532,12 @@ function renderBotOverview(info) {
   byId("bot-overview-state").textContent = !info.configured ? "Aucun jeton enregistré." :
     info.connected ? "Jeton enregistré • Bot connecté à Discord." :
       "Jeton enregistré • " + (info.discord?.replace(/^Discord • /, "") || "connexion en cours.");
+  botConnected = Boolean(info.configured && info.connected);
+  const dot = byId("header-bot-state");
+  dot.dataset.state = botConnected ? "ok" : info.configured ? "warn" : "off";
+  dot.title = byId("bot-overview-state").textContent;
+  byId("bot-overview").dataset.state = dot.dataset.state;
+  updateBotOverview();
   byId("bot-overview-configure").hidden = info.configured;
   const link = byId("bot-overview-invite");
   let invite;
@@ -459,6 +547,12 @@ function renderBotOverview(info) {
   else link.href = invite.href;
 }
 
+let botConnected = null;
+function updateBotOverview(current = section) {
+  // The header dot always shows the state. The banner appears on the home page or when something needs attention.
+  byId("bot-overview").hidden = login.hidden === false || !current || ["host-settings", "services"].includes(current)
+    || (current !== "home" && botConnected !== false);
+}
 let botOverviewRequest;
 function refreshBotOverview() {
   if (!botOverviewRequest) botOverviewRequest = request("/api/status").then(renderBotOverview)
@@ -469,7 +563,7 @@ function refreshBotOverview() {
 }
 
 setInterval(() => {
-  if (!document.hidden && !byId("bot-overview").hidden) void refreshBotOverview();
+  if (!document.hidden && !byId("dashboard-shell").hidden) void refreshBotOverview();
 }, 8000);
 
 async function refresh() {
@@ -492,17 +586,16 @@ async function load() {
   const state = await request("/mxrp/api/session");
   localDashboard = state.local;
   byId("device-power").hidden = !state.authenticated;
-  byId("dashboard-shell").hidden = byId("logout").hidden = byId("account-controls").hidden =
-    byId("bot-overview").hidden = !state.authenticated;
+  byId("dashboard-shell").hidden = byId("logout").hidden = byId("account-controls").hidden = !state.authenticated;
   if (!state.authenticated) byId("dashboard").hidden = true;
-  showSection(state.authenticated ? section : null);
   login.hidden = state.authenticated;
+  showSection(state.authenticated ? section : null);
   login.querySelector("form").hidden = state.setup && !state.local;
   byId("password").autocomplete = state.setup ? "new-password" : "current-password";
   byId("login-title").textContent = state.setup ? "Première connexion" : "Connexion";
   byId("login-button").textContent = state.setup ? "Créer le mot de passe" : "Se connecter";
   byId("login-help").textContent = state.setup
-    ? "Enregistrez le mot de passe dans l’application MXRP Host."
+    ? "Enregistre le mot de passe dans l’application MXRP Host."
     : "";
   if (state.authenticated) {
     if (!(await loadBotProfiles())) return;
@@ -518,14 +611,25 @@ async function load() {
 async function perform(action) {
   if (busy) return;
   busy = true;
+  document.body.classList.add("is-busy");
   notice();
   try {
     await action();
   } catch (error) {
-    notice(error.message);
+    notice(error.message, "error");
   } finally {
     busy = false;
+    document.body.classList.remove("is-busy");
   }
+}
+// Opening a page never waits for another action to finish.
+async function openSection(name, load = async () => {}) {
+  notice();
+  section = name;
+  showSection(section);
+  window.scrollTo(0, 0);
+  try { await load(); }
+  catch (error) { notice(error.message, "error"); }
 }
 
 login.querySelector("form").addEventListener("submit", event => {
@@ -578,10 +682,11 @@ let extraRequest = 0;
 
 function showSection(current) {
   byId("home-view").hidden = current !== "home";
+  byId("home-tab").setAttribute("aria-pressed", String(current === "home"));
   if (current === "home") void refreshDevicePower();
   byId("giveaways-view").hidden = current !== "giveaways";
   byId("giveaways-tab").setAttribute("aria-pressed", String(current === "giveaways"));
-  byId("bot-overview").hidden = !current || current === "host-settings" || current === "services";
+  updateBotOverview(current);
   byId("announcement").hidden = current !== "announcement";
   byId("tickets-view").hidden = current !== "tickets";
   byId("members-view").hidden = current !== "members";
@@ -602,7 +707,7 @@ function showSection(current) {
   const serverPicker = byId("server-context");
   const serverSlot = byId(current === "models" ? "template-server-slot" : "server-context-home");
   if (serverPicker.parentElement !== serverSlot) serverSlot.append(serverPicker);
-  serverPicker.hidden = !current || ["home", "announcement", "connections", "services", "host-settings", "giveaways"].includes(current);
+  serverPicker.hidden = current !== "models";
   document.dispatchEvent(new CustomEvent("host:section", {detail: current}));
   byId("announcement-tab").setAttribute("aria-pressed", String(current === "announcement"));
   byId("tickets-tab").setAttribute("aria-pressed", String(current === "tickets"));
@@ -616,7 +721,7 @@ function showSection(current) {
   byId("commands-tab").setAttribute("aria-pressed", String(current === "commands"));
   const navigation = byId("navigation");
   const selected = navigation.querySelector('button[aria-pressed="true"]');
-  byId("dashboard-menu-label").textContent = selected?.textContent || ({services: "Services du bot", "host-settings": "Réglages"})[current] || "Menu";
+  byId("dashboard-menu-label").textContent = selected?.textContent.trim() || uiText(({services: "Services du bot"})[current] || "Menu");
   const toggle = byId("dashboard-menu-toggle");
   const restoreFocus = navigation.contains(document.activeElement) && toggle.getAttribute("aria-expanded") === "true";
   toggle.setAttribute("aria-expanded", "false");
@@ -625,10 +730,8 @@ function showSection(current) {
 
 for (const tab of ["models", "moderation", "host-settings"]) {
   byId(tab + "-tab").onclick = () => {
-    notice();
-    section = tab;
     if (tab === "host-settings") showBotSettings("bots");
-    showSection(section);
+    void openSection(tab);
   };
 }
 byId("bot-overview-configure").onclick = () => byId("host-settings-tab").click();
@@ -646,11 +749,7 @@ byId("dashboard-menu-toggle").addEventListener("click", event => {
   const toggle = event.currentTarget;
   toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
 });
-byId("commands-tab").addEventListener("click", () => {
-  notice();
-  section = "commands";
-  showSection(section);
-});
+byId("commands-tab").addEventListener("click", () => void openSection("commands"));
 
 const connectionLabels = {
   start: "Processus MXRP démarré", stop: "Signal d’arrêt reçu", exit: "Processus terminé",
@@ -731,7 +830,7 @@ async function loadServerList(force = false) {
     } catch (error) {
       if (error.status === 401) throw error;
       serverList = [];
-      notice(error.message);
+      notice(error.message, "error");
     }
     byId("announcement-setup").hidden = serverList.length > 0;
     byId("announcement-setup-text").textContent =
@@ -766,6 +865,7 @@ function displayFile() {
 
 function showLength() {
   byId("announcement-count").textContent = `${textInput.value.length} / 2 000`;
+  byId("announcement-count").classList.toggle("near-limit", textInput.value.length > 1800);
 }
 
 function renderSelectedRoles() {
@@ -803,7 +903,7 @@ function insertMention(text) {
   const after = end === value.length || /[\p{L}\p{N}<@]/u.test(value[end]) ? " " : "";
   const insertion = before + text + after;
   if (value.length + insertion.length - (end - start) > maxLength) {
-    notice("Le message et ses mentions sont limités à 2 000 caractères.");
+    notice("Le message et ses mentions sont limités à 2 000 caractères.", "error");
     return false;
   }
   textInput.setRangeText(insertion, start, end, "end");
@@ -815,7 +915,7 @@ async function loadRoles() {
   const guild = guildSelect.value;
   const current = ++roleRequest;
   roleSelect.disabled = roleAdd.disabled = true;
-  options(roleSelect, guild ? "Chargement…" : "Choisissez d’abord un serveur", [], entry => entry.name);
+  options(roleSelect, guild ? "Chargement…" : "Choisis d’abord un serveur", [], entry => entry.name);
   if (!guild) return;
   try {
     const roles = await request(`/mxrp/api/annonces/roles/${guild}`);
@@ -825,7 +925,7 @@ async function loadRoles() {
   } catch (error) {
     if (current !== roleRequest) return;
     options(roleSelect, "Rôles indisponibles", [], entry => entry.name);
-    notice(error.message);
+    notice(error.message, "error");
   }
 }
 
@@ -836,7 +936,7 @@ roleSelect.addEventListener("change", () => { roleAdd.disabled = !roleSelect.val
 roleAdd.addEventListener("click", () => {
   if (!roleSelect.value) return;
   if (selectedRoles.size >= 25 && !selectedRoles.has(roleSelect.value)) {
-    notice("Vous pouvez sélectionner jusqu’à 25 rôles.");
+    notice("Tu peux sélectionner jusqu’à 25 rôles.", "error");
     return;
   }
   const id = roleSelect.value;
@@ -856,7 +956,7 @@ byId("mention-add-users").addEventListener("click", () => {
   const ids = [...new Set(mentionUsers.value.trim().split(/[\s,;]+/).filter(Boolean))];
   const current = [...selectedUsers].filter(id => textInput.value.includes(`<@${id}>`));
   if (!ids.length || new Set([...ids, ...current]).size > 25 || ids.some(id => !/^\d{16,22}$/.test(id))) {
-    notice("Saisissez jusqu’à 25 identifiants Discord valides, séparés par des espaces ou des virgules.");
+    notice("Saisis jusqu’à 25 identifiants Discord valides, séparés par des espaces ou des virgules.", "error");
     return;
   }
   if (!insertMention(ids.map(id => `<@${id}>`).join(" "))) return;
@@ -876,14 +976,10 @@ function readFile(file) {
 }
 
 byId("services-tab").addEventListener("click", () => {
-  section = "services";
-  showSection(section);
-  perform(refresh);
+  void openSection("services", refresh);
 });
 byId("services-back").onclick = () => byId("host-settings-tab").click();
-byId("announcement-tab").addEventListener("click", () => perform(async () => {
-  section = "announcement";
-  showSection(section);
+byId("announcement-tab").addEventListener("click", () => void openSection("announcement", async () => {
   await loadServerList();
   if (!guildSelect.value && serverContext.value) populateGuilds(guildSelect, serverContext.value);
   if (channelSelect.options.length <= 1) await loadChannels();
@@ -917,7 +1013,7 @@ async function loadChannels() {
   } catch (error) {
     if (current !== channelRequest) return;
     options(channelSelect, "Salons indisponibles", [], entry => entry.name);
-    notice(error.message);
+    notice(error.message, "error");
   } finally {
     updatePublishButton();
     if (current === channelRequest) refreshChannels.disabled = false;
@@ -1000,7 +1096,7 @@ extraGuild.addEventListener("change", async () => {
   } catch (error) {
     if (current === extraRequest) {
       options(extraChannel, "Salons indisponibles", [], channelLabel);
-      notice(error.message);
+      notice(error.message, "error");
     }
   }
 });
@@ -1011,7 +1107,7 @@ extraAdd.addEventListener("click", () => {
   const primary = targetFrom(guildSelect, channelSelect);
   const key = targetKey(target);
   if (destinations.has(key) || (primary && targetKey(primary) === key)) {
-    notice("Ce salon est déjà sélectionné.");
+    notice("Ce salon est déjà sélectionné.", "error");
     return;
   }
   destinations.set(key, target);
@@ -1043,7 +1139,7 @@ fileInput.addEventListener("change", () => {
   changeDraft();
   if (fileInput.files[0]?.size > 8 * 1024 * 1024) {
     fileInput.value = "";
-    notice("L’image est limitée à 8 Mo.");
+    notice("L’image est limitée à 8 Mo.", "error");
   } else {
     notice();
   }
@@ -1102,9 +1198,9 @@ byId("announcement-form").addEventListener("submit", event => {
     const primary = targetFrom(guildSelect, channelSelect);
     const message = textInput.value.trim();
     const file = fileInput.files[0];
-    if (!primary) throw new Error("Choisissez le serveur et le salon principaux.");
-    if (!message && !file) throw new Error("Écrivez un message ou ajoutez une image.");
-    if (mentionUsers.value.trim()) throw new Error("Cliquez sur « Insérer les personnes » pour les ajouter au message.");
+    if (!primary) throw new Error("Choisis le serveur et le salon principaux.");
+    if (!message && !file) throw new Error("Écris un message ou ajoute une image.");
+    if (mentionUsers.value.trim()) throw new Error("Clique sur « Insérer les personnes » pour les ajouter au message.");
     const users = [...selectedUsers].filter(id => message.includes(`<@${id}>`));
     const roles = [...selectedRoles.keys()].filter(id => message.includes(`<@&${id}>`));
     const mentions = {everyone: everyoneInserted && /(?<!\w)@everyone\b/.test(message), roles, users};
@@ -1119,7 +1215,7 @@ byId("announcement-form").addEventListener("submit", event => {
     const summary = pending.slice(0, 12).map(target => `• ${target.label}`).join("\n")
       + (pending.length > 12 ? `\n• ${pending.length - 12} autre(s) salon(s) sélectionné(s)` : "");
     const confirmation = `Publier ce message dans ${pending.length} salon(s) ?\n\n${summary}\n\nMentions : ${labels.join(", ") || "aucune"}.${targets.some(target => target.guild !== primary.guild) && (users.length || roles.length) ? "\nLes rôles et personnes seront mentionnés uniquement dans le serveur principal." : ""}`;
-    if (!window.confirm(confirmation)) return;
+    if (!await ask(confirmation, {accept: "Publier"})) return;
     const send = byId("announcement-send");
     const fields = [send, guildSelect, channelSelect, textInput, fileInput, extraGuild, extraChannel, extraAdd,
       byId("announcement-clear"), byId("announcement-refresh"), byId("mention-fields"), ...byId("extra-list").querySelectorAll("button")];
@@ -1151,7 +1247,7 @@ byId("announcement-form").addEventListener("submit", event => {
       }
       if (failures.size) {
         showDeliveries(targets, failures);
-        notice(`${targets.length - failures.size} sur ${targets.length} envoyé(s). Relancez la publication pour réessayer les salons en échec.`);
+        notice(`${targets.length - failures.size} sur ${targets.length} envoyé(s). Relance la publication pour réessayer les salons en échec.`, "error");
       } else {
         const results = new Map(deliveries);
         textInput.value = fileInput.value = "";
@@ -1161,7 +1257,7 @@ byId("announcement-form").addEventListener("submit", event => {
         renderDestinations();
         for (const [key, result] of results) deliveries.set(key, result);
         showDeliveries(targets);
-        notice(`Message publié dans ${targets.length} salon(s).`);
+        notice(`Message publié dans ${targets.length} salon(s).`, "success");
       }
     } finally {
       fields.forEach((field, index) => { field.disabled = previous[index]; });
@@ -1235,8 +1331,8 @@ function renderGiveaways(entries) {
       controls.append(edit);
       for (const [action, label] of [["draw", "Tirer maintenant"], ["cancel", "Annuler le giveaway"]]) {
         const button = element("button", uiText(label), "quiet");
-        button.onclick = () => {
-          if (window.confirm(uiText(label) + " ?")) void changeGiveaway({action, id: entry.id});
+        button.onclick = async () => {
+          if (await ask(uiText(label) + " ?", {accept: label, danger: action === "cancel"})) void changeGiveaway({action, id: entry.id});
         };
         controls.append(button);
       }
@@ -1247,8 +1343,8 @@ function renderGiveaways(entries) {
       if (missed) controls.append(element("span", missed + " · " + uiText("Messages privés non remis"), "context"));
     }
     const remove = element("button", uiText("Supprimer le giveaway"), "quiet danger");
-    remove.onclick = () => {
-      if (window.confirm(uiText("Supprimer le giveaway et son message Discord ?")))
+    remove.onclick = async () => {
+      if (await ask("Supprimer le giveaway et son message Discord ?", {accept: "Supprimer", danger: true}))
         void changeGiveaway({action:"delete", id:entry.id});
     };
     controls.append(remove);
@@ -1297,9 +1393,7 @@ function changeGiveaway(body) {
   });
 }
 byId("giveaways-tab").onclick = () => {
-  section = "giveaways";
-  showSection(section);
-  void loadGiveaways();
+  void openSection("giveaways", loadGiveaways);
 };
 byId("giveaway-refresh").onclick = loadGiveaways;
 serverContext.addEventListener("change", () => { if (section === "giveaways") void loadGiveaways(); });

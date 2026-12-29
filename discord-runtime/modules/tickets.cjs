@@ -10,6 +10,7 @@ const {
 const P = PermissionFlagsBits;
 const quiet = {allowedMentions: {parse: []}};
 const snowflake = /^\d{16,22}$/;
+const maxOpenTickets = 3;
 const panelCommand = new SlashCommandBuilder()
   .setName("tickets")
   .setDescription("Créer le panneau de support")
@@ -38,26 +39,29 @@ async function reply(interaction, content) {
 
 function controls(ticket) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId("mx-ticket:claim").setLabel("Prendre")
+    new ButtonBuilder().setCustomId("mx-ticket:claim").setLabel("Prendre").setEmoji("🙋")
       .setStyle(ButtonStyle.Primary).setDisabled(Boolean(ticket.assignee) || ticket.status !== "open"),
-    new ButtonBuilder().setCustomId("mx-ticket:close").setLabel("Fermer")
+    new ButtonBuilder().setCustomId("mx-ticket:close").setLabel("Fermer").setEmoji("🔒")
       .setStyle(ButtonStyle.Secondary).setDisabled(ticket.status !== "open"),
-    new ButtonBuilder().setCustomId("mx-ticket:archive").setLabel("Sauvegarder")
+    new ButtonBuilder().setCustomId("mx-ticket:archive").setLabel("Archiver").setEmoji("📁")
       .setStyle(ButtonStyle.Success).setDisabled(ticket.status === "archived"),
-    new ButtonBuilder().setCustomId("mx-ticket:delete").setLabel("Supprimer").setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId("mx-ticket:delete").setLabel("Supprimer").setEmoji("🗑️").setStyle(ButtonStyle.Danger),
   );
 }
 
 function ticketMessage(ticket) {
-  const status = {open: "Ouvert", closed: "Fermé", archived: "Sauvegardé"}[ticket.status];
+  const [status, color] = {open: ["🟢 Ouvert", 0x57c98f], closed: ["🔒 Fermé", 0xe0a93b],
+    archived: ["📁 Archivé", 0x8a97a8]}[ticket.status];
   return {
-    content: [
-      "## Ticket de support",
-      `**Demandeur** <@${ticket.owner}>`,
-      `**Motif** ${ticket.label}`,
-      `**Raison**\n${ticket.reason}`,
-      `**État** ${status} · ${ticket.assignee ? `Pris par <@${ticket.assignee}>` : "En attente du staff"}`,
-    ].join("\n"),
+    content: "",
+    embeds: [{
+      title: `🎫 ${ticket.label}`.slice(0, 256), color, description: ticket.reason,
+      fields: [
+        {name: "Demandeur", value: `<@${ticket.owner}>`, inline: true},
+        {name: "État", value: status, inline: true},
+        {name: "Pris en charge par", value: ticket.assignee ? `<@${ticket.assignee}>` : "En attente du staff", inline: true},
+      ],
+    }],
     components: [controls(ticket)],
     ...quiet,
   };
@@ -80,7 +84,7 @@ function panelError(message) {
 function viewerIds(values, label) {
   if (values === undefined) return [];
   if (!Array.isArray(values) || values.length > 10 || values.some(id => typeof id !== "string" || !snowflake.test(id))) {
-    throw panelError(`Choisissez au maximum 10 ${label} avec des identifiants Discord valides.`);
+    throw panelError(`Choisis au maximum 10 ${label} avec des identifiants Discord valides.`);
   }
   return [...new Set(values)];
 }
@@ -92,7 +96,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
   const drafts = new Map();
   const active = new Set();
   const persist = () => save(file, state);
-  const unavailable = "Les ouvertures de tickets sont temporairement en pause. Réessayez plus tard.";
+  const unavailable = "Les ouvertures de tickets sont temporairement en pause. Réessaie plus tard.";
 
   function availability(guildId) {
     return {paused: state.availability[guildId] === true};
@@ -114,7 +118,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
     const staff = interaction.options.getRole("staff", true);
     const mode = interaction.options.getString("mode") || "menu";
     if (category.id === archive.id || staff.id === interaction.guildId) {
-      return reply(interaction, "Choisissez deux catégories différentes et un rôle staff autre que @everyone.");
+      return reply(interaction, "Choisis deux catégories différentes et un rôle staff autre que @everyone.");
     }
     for (const [id, draft] of drafts) if (draft.expires <= Date.now()) drafts.delete(id);
     const id = randomBytes(10).toString("hex");
@@ -125,7 +129,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
       expires: Date.now() + 15 * 60_000,
     });
     const modal = new ModalBuilder().setCustomId(`mx-ticket:panel:${id}`).setTitle("Créer le panneau de tickets")
-      .addComponents(field("message", "Votre message", 1800));
+      .addComponents(field("message", "Ton message", 1800));
     if (mode === "menu") modal.addComponents(field("motifs", "Motifs — un par ligne", 1600));
     return interaction.showModal(modal);
   }
@@ -139,22 +143,22 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
     }
     const message = typeof draft.message === "string" ? draft.message.trim() : "";
     const mode = draft.mode ?? "menu";
-    if (!["button", "menu"].includes(mode)) throw panelError("Choisissez un mode d’ouverture des tickets.");
+    if (!["button", "menu"].includes(mode)) throw panelError("Choisis un mode d’ouverture des tickets.");
     const lines = typeof draft.motifs === "string" ? draft.motifs.split(/\r?\n/) : [];
     const labels = mode === "menu" ? [...new Set(lines.map(line => line.trim()).filter(Boolean))] : [];
     if (!message || message.length > 1800) {
-      throw panelError("Saisissez un message de 1 800 caractères maximum.");
+      throw panelError("Saisis un message de 1 800 caractères maximum.");
     }
     if (mode === "menu" && (labels.length < 1 || labels.length > 25 || labels.some(label => label.length > 80))) {
-      throw panelError("Saisissez entre 1 et 25 motifs différents, de 80 caractères maximum chacun.");
+      throw panelError("Saisis entre 1 et 25 motifs différents, de 80 caractères maximum chacun.");
     }
     const adminRoles = viewerIds(adminIds(draft), "rôles admin");
     if (draft.category === draft.archive || !adminRoles.length || adminRoles.includes(guild.id)) {
-      throw panelError("Choisissez deux catégories différentes et au moins un rôle admin autre que @everyone.");
+      throw panelError("Choisis deux catégories différentes et au moins un rôle admin autre que @everyone.");
     }
     const prior = draft.panel ? state.panels[draft.panel] : null;
     if (draft.panel && (!prior?.messageId || prior.guild !== guild.id || prior.channel !== draft.channel)) {
-      throw panelError("Choisissez un panneau existant dans son salon d’origine.");
+      throw panelError("Choisis un panneau existant dans son salon d’origine.");
     }
     if (draft.motifRoles !== undefined && (!Array.isArray(draft.motifRoles) || draft.motifRoles.length !== labels.length)) {
       throw panelError("Les rôles par motif ne correspondent pas aux choix du panneau.");
@@ -174,14 +178,14 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
       throw panelError("MXRP doit pouvoir voir le salon du panneau et y envoyer des messages.");
     }
     if (![category, archive].every(item => item.permissionsFor(bot).has([P.ViewChannel, P.ManageChannels, P.ManageRoles]))) {
-      throw panelError("Dans les deux catégories, autorisez MXRP à voir les salons, gérer les salons et gérer les permissions.");
+      throw panelError("Dans les deux catégories, autorise MXRP à voir les salons, gérer les salons et gérer les permissions.");
     }
     const id = prior ? draft.panel : randomBytes(10).toString("hex");
     const revision = randomBytes(5).toString("hex");
     const opener = mode === "button"
       ? new ButtonBuilder().setCustomId(`mx-ticket:direct:${id}`).setLabel("Ouvrir un ticket").setStyle(ButtonStyle.Primary)
       : new StringSelectMenuBuilder().setCustomId(`mx-ticket:open:${id}:${revision}`)
-        .setPlaceholder("Choisissez un motif")
+        .setPlaceholder("Choisis un motif")
         .addOptions(labels.map((label, index) => ({label, value: String(index)})));
     const payload = {content: message, components: [new ActionRowBuilder().addComponents(opener)], allowedMentions: prior ? quiet.allowedMentions : explicitMentions(message)};
     let sent;
@@ -193,8 +197,8 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
         persist();
         return publishSetup(guild, {...draft, panel: ""});
       }
-      if (error.code === 10008 && prior) throw panelError("Le panneau a été supprimé dans Discord. Sélectionnez Nouveau panneau pour le republier.");
-      if ([50001, 50013].includes(error.code)) throw panelError("Discord refuse la publication. Vérifiez les permissions de MXRP dans le salon et ses catégories.");
+      if (error.code === 10008 && prior) throw panelError("Le panneau a été supprimé dans Discord. Sélectionne Nouveau panneau pour le republier.");
+      if ([50001, 50013].includes(error.code)) throw panelError("Discord refuse la publication. Vérifie les permissions de MXRP dans le salon et ses catégories.");
       throw error;
     }
     state.panels[id] = {guild: guild.id, category: category.id, archive: archive.id, adminRoles,
@@ -214,7 +218,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
       await message.delete();
     } catch (error) {
       if (error.code !== 10003 && error.code !== 10008) {
-        if ([50001, 50013].includes(error.code)) throw panelError("Discord refuse la suppression. Vérifiez l’accès du bot au salon du panneau.");
+        if ([50001, 50013].includes(error.code)) throw panelError("Discord refuse la suppression. Vérifie l’accès du bot au salon du panneau.");
         throw error;
       }
     }
@@ -227,7 +231,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
     const draft = drafts.get(id);
     if (!draft || draft.expires <= Date.now() || draft.author !== interaction.user.id || draft.guild !== interaction.guildId ||
         !canUse(interaction)) {
-      return reply(interaction, "Ce formulaire a expiré. Relancez /tickets panneau.");
+      return reply(interaction, "Ce formulaire a expiré. Relance /tickets panneau.");
     }
     await interaction.deferReply({flags: MessageFlags.Ephemeral});
     drafts.delete(id);
@@ -247,13 +251,13 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
     }
     if (availability(interaction.guildId).paused) return reply(interaction, unavailable);
     return interaction.showModal(new ModalBuilder().setCustomId(`mx-ticket:reason:${id}:${value}${revision ? `:${revision}` : ""}`).setTitle("Ouvrir un ticket")
-      .addComponents(field("reason", "Décrivez votre demande", 1000)));
+      .addComponents(field("reason", "Décris ta demande", 1000)));
   }
 
   async function openTicket(interaction, id, option, direct = false, revision) {
     const panel = state.panels[id];
     const label = direct ? "Demande de support" : panel?.labels[option];
-    const reason = direct ? "Décrivez votre demande dans ce salon." : interaction.fields.getTextInputValue("reason").trim();
+    const reason = direct ? "Décris ta demande dans ce salon." : interaction.fields.getTextInputValue("reason").trim();
     if (panel?.guild !== interaction.guildId || (panel.mode === "button") !== direct || !label || !reason
         || (!direct && (!/^\d{1,2}$/.test(option) || panel.revision !== revision))) {
       return reply(interaction, "Ce panneau est indisponible ou les informations du ticket sont incomplètes.");
@@ -262,7 +266,12 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
     const guild = interaction.guild;
     const owner = interaction.user.id;
     const key = `${guild.id}:${owner}`;
-    if (active.has(key)) return reply(interaction, "Un ticket est déjà en cours de création pour vous.");
+    const opened = Object.entries(state.tickets).filter(([id, ticket]) => ticket.guild === guild.id
+      && ticket.owner === owner && ticket.status === "open" && guild.channels.cache.has(id));
+    if (opened.length >= maxOpenTickets) {
+      return reply(interaction, `Tu as déjà ${opened.length} tickets ouverts : ${opened.map(([id]) => `<#${id}>`).join(", ")}. Ferme-en un avant d’en ouvrir un autre.`);
+    }
+    if (active.has(key)) return reply(interaction, "Un ticket est déjà en cours de création pour toi.");
     active.add(key);
     try {
       await interaction.deferReply({flags: MessageFlags.Ephemeral});
@@ -286,7 +295,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
         throw cause;
       })));
       if (availability(guild.id).paused) return reply(interaction, unavailable);
-      if (state.panels[id] !== panel) return reply(interaction, "Le panneau a changé. Ouvrez de nouveau le ticket depuis Discord.");
+      if (state.panels[id] !== panel) return reply(interaction, "Le panneau a changé. Ouvre de nouveau le ticket depuis Discord.");
       const channel = await guild.channels.create({
         name: `ticket-${owner.slice(-5)}-${randomBytes(2).toString("hex")}`,
         type: ChannelType.GuildText,
@@ -311,7 +320,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
         console.error("Fiche du ticket non publiée", error.code || error.name);
         return reply(interaction, `Salon créé : <#${channel.id}>. La fiche du ticket n’a pas pu être publiée.`);
       }
-      return reply(interaction, `Votre ticket est ouvert dans <#${channel.id}>.`);
+      return reply(interaction, `Ton ticket est ouvert dans <#${channel.id}>.`);
     } finally {
       active.delete(key);
     }
@@ -333,7 +342,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
         flags: MessageFlags.Ephemeral,
       });
     }
-    if (action === "confirm" && confirmation !== interaction.user.id) return reply(interaction, "Cette confirmation ne vous appartient pas.");
+    if (action === "confirm" && confirmation !== interaction.user.id) return reply(interaction, "Cette confirmation ne t’appartient pas.");
     if (active.has(id)) return reply(interaction, "Une autre action est en cours sur ce ticket.");
     active.add(id);
     try {
@@ -364,7 +373,7 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
         console.error("Fiche du ticket non actualisée", error.code || error.name);
       });
       const confirmations = {claim: "Ticket pris en charge.", close: "Ticket fermé. Le demandeur peut encore lire le salon.",
-        archive: "Ticket sauvegardé. Le salon a été déplacé et l’accès du demandeur retiré."};
+        archive: "Ticket archivé. Le salon a été déplacé et l’accès du demandeur retiré."};
       return reply(interaction, confirmations[action]);
     } finally {
       active.delete(id);
@@ -387,10 +396,16 @@ function registerTickets(client, {read, save, directory, canUse = () => false}) 
     } catch (error) {
       console.error("Action de ticket en échec", error.code || error.name);
       if (!interaction.replied) {
-        await reply(interaction, error.publicMessage || "Action impossible. Vérifiez les permissions de MXRP et la place disponible dans la catégorie.").catch(() => {});
+        await reply(interaction, error.publicMessage || "Action impossible. Vérifie les permissions de MXRP et la place disponible dans la catégorie.").catch(() => {});
       }
     }
   });
+  client.on(Events.ChannelDelete, channel => {
+    if (!state.tickets[channel.id]) return;
+    delete state.tickets[channel.id];
+    persist();
+  });
+
   function panels(guildId) {
     return Object.entries(state.panels).filter(([, panel]) => panel.guild === guildId && panel.messageId)
       .map(([id, panel]) => ({id, channel: panel.channel, category: panel.category, archive: panel.archive,

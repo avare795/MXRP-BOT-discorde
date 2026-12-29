@@ -44,7 +44,13 @@ final class Dashboard extends NanoHTTPD {
         catch (JSONException e) { return json(status, "{}"); }
     }
     @Override public Response serve(IHTTPSession request) {
-        if (!requests.tryAcquire()) return error(Response.Status.SERVICE_UNAVAILABLE, "Tableau de bord occupé.");
+        try {
+            if (!requests.tryAcquire(3, java.util.concurrent.TimeUnit.SECONDS))
+                return error(Response.Status.SERVICE_UNAVAILABLE, "Tableau de bord occupé. Réessaie dans un instant.");
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            return error(Response.Status.SERVICE_UNAVAILABLE, "Hébergement en cours d’arrêt.");
+        }
         try { return handle(request); }
         finally { requests.release(); }
     }
@@ -98,6 +104,8 @@ final class Dashboard extends NanoHTTPD {
                     legacy && path.endsWith("/automod") ? 160000 : 65536;
                 if (!mime.startsWith("application/json") || length < 2 || length > max)
                     return error(Response.Status.BAD_REQUEST, "Requête JSON invalide ou trop volumineuse.");
+                // NanoHTTPD reads JSON as ASCII when the charset is missing, which breaks accents.
+                request.getHeaders().put("content-type", "application/json; charset=utf-8");
                 var files = new HashMap<String, String>();
                 request.parseBody(files);
                 body = new JSONObject(files.getOrDefault("postData", ""));

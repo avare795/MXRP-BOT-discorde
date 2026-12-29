@@ -1,0 +1,21 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  modules:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: discord-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.20.4
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Check every script
+        run: for file in modules/*.cjs ../assets/*.js; do node --check "$file"; done

@@ -20,6 +20,16 @@ Use the Wi-Fi IP button in the Android app to open the phone's Wi-Fi settings. E
 
 In the dashboard's connections and settings section, check for updates and download the latest APK. Confirm the installation on the phone. MXRP validates the APK's integrity and signature. Installing the update over the existing app preserves your bots and settings.
 
+## Test the Discord modules
+
+```bash
+cd discord-runtime
+npm ci --ignore-scripts
+npm test
+```
+
+The phone runs Node.js 18.20.4, so run the tests with Node 18. GitHub Actions runs them on every push.
+
 ## Build on Windows
 
 The web dashboard is in `assets/`, the Android app is in `java/`, and the Discord modules are in `discord-runtime/`.
@@ -31,4 +41,4 @@ Use JDK 21, Android SDK 35, Build Tools 35, NDK r27c, and Node.js Mobile for And
 .\build.ps1 -PlatformJar C:\Android\platforms\android-35\android.jar -BuildTools C:\Android\build-tools\35.0.0 -Dependencies .\libs -SigningKey .\mxrp.p12 -Output .\MXRP.apk -RuntimeNative .\discord-build\native\lib -RuntimeArchive .\discord-build\discord-runtime.zip
 ```
 
-Set `MXRP_SIGN_PASSWORD` locally before building. Use the same signing key when updating an existing installation. Keep private keys, bot tokens, and bot data outside the repository.
+Set `MXRP_SIGN_PASSWORD` locally before building. When you release a new version, change `versionCode` and `versionName` in `AndroidManifest.xml` and `VERSION` in `DiscordEngine.java`. The phone unpacks the updated modules only when `VERSION` changes. Use the same signing key when updating an existing installation. Keep private keys, bot tokens, and bot data outside the repository.

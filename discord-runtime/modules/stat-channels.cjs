@@ -75,11 +75,11 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
 
   async function configure(guild, body) {
     if (body.action === "refresh") {
-      if (active.has(guild.id)) throw problem("Un compteur est en cours de modification. Réessayez dans un instant.");
+      if (active.has(guild.id)) throw problem("Un compteur est en cours de modification. Réessaie dans un instant.");
       await tick(guild);
       return status(guild.id);
     }
-    if (active.has(guild.id)) throw problem("Un compteur est déjà en cours de modification. Réessayez dans un instant.");
+    if (active.has(guild.id)) throw problem("Un compteur est déjà en cours de modification. Réessaie dans un instant.");
     active.add(guild.id);
     try {
       const entries = guilds[guild.id] || [];
@@ -109,12 +109,12 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
       const spec = Object.hasOwn(kinds, body.kind) ? kinds[body.kind] : null;
       if (!spec || (spec.needsMembers && !membersEnabled)) throw problem("Ce type de compteur n’est pas disponible.");
       const prefix = typeof body.prefix === "string" ? body.prefix.trim() : "";
-      if (!prefix || prefix.length > 65) throw problem("Indiquez un nom de 1 à 65 caractères.");
+      if (!prefix || prefix.length > 65) throw problem("Indique un nom de 1 à 65 caractères.");
       const target = spec.target ? body.target : "";
-      if (spec.target && !validId(target)) throw problem("Choisissez un rôle ou une catégorie à compter.");
+      if (spec.target && !validId(target)) throw problem("Choisis un rôle ou une catégorie à compter.");
       const editing = body.action === "edit";
       const mode = editing ? "existing" : body.mode;
-      if (!["new", "existing"].includes(mode)) throw problem("Choisissez comment ajouter le salon vocal.");
+      if (!["new", "existing"].includes(mode)) throw problem("Choisis comment ajouter le salon vocal.");
       const existing = mode === "existing" && entries.find(entry => entry.channel === body.channel);
       if (editing && !existing) throw problem("Ce compteur est introuvable.");
       if (!editing && existing && existing.kind === body.kind && existing.target === target && existing.prefix === prefix) {
@@ -122,18 +122,18 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
         return status(guild.id);
       }
       if (mode === "existing" && (!validId(body.channel) || (existing && !editing))) {
-        throw problem("Choisissez un salon vocal qui n’est pas encore utilisé comme compteur.");
+        throw problem("Choisis un salon vocal qui n’est pas encore utilisé comme compteur.");
       }
       const entry = {kind: body.kind, target, prefix};
       const data = await snapshot(guild, [entry], membersEnabled);
       let value = count(guild, entry, data);
-      if (!Number.isInteger(value) && mode === "new") throw problem("Impossible de compter cette statistique. Vérifiez le rôle, la catégorie ou l’accès aux membres.");
+      if (!Number.isInteger(value) && mode === "new") throw problem("Impossible de compter cette statistique. Vérifie le rôle, la catégorie ou l’accès aux membres.");
       const bot = await guild.members.fetchMe({force: true});
       let channel;
       if (mode === "new") {
         if (!bot.permissions.has(P.ManageChannels)) throw problem("MXRP doit avoir la permission Gérer les salons.");
         if (!bot.permissions.has([P.ViewChannel, P.Connect]))
-          throw problem("Autorisez le bot à voir les salons et à se connecter aux vocaux avant de créer un compteur.");
+          throw problem("Autorise le bot à voir les salons et à se connecter aux vocaux avant de créer un compteur.");
         if (entry.kind === "channels") value++;
         channel = await guild.channels.create({name: channelName(prefix, value), type: ChannelType.GuildVoice,
           permissionOverwrites: [
@@ -142,9 +142,9 @@ function registerStatChannels(client, {read, save, directory, membersEnabled}) {
           ], reason: "Création d’un compteur MXRP"});
       } else {
         channel = data.channels.get(body.channel);
-        if (channel?.type !== ChannelType.GuildVoice) throw problem("Choisissez un salon vocal.");
+        if (channel?.type !== ChannelType.GuildVoice) throw problem("Choisis un salon vocal.");
         if (!channel.permissionsFor(bot)?.has([P.ViewChannel, P.Connect, P.ManageChannels]))
-          throw problem("Dans les permissions de ce vocal, autorisez le bot à voir le salon, à s’y connecter et à le gérer.");
+          throw problem("Dans les permissions de ce vocal, autorise le bot à voir le salon, à s’y connecter et à le gérer.");
         if (spec.target === "role" && !data.roles?.has(target)) throw problem("Ce rôle est introuvable.");
         if (spec.target === "category" && data.channels.get(target)?.type !== ChannelType.GuildCategory)
           throw problem("Cette catégorie est introuvable.");

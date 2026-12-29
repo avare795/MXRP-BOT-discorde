@@ -1,5 +1,5 @@
 const {join} = require("node:path");
-const {Events} = require("discord.js");
+const {Events, PermissionFlagsBits: P} = require("discord.js");
 
 const rules = {
   words: {title: "Vocabulaire interdit", description: "Mots ou expressions à bloquer.", input: "words"},
@@ -23,13 +23,14 @@ const emoji = /<a?:\w{2,32}:\d{16,22}>|\p{RGI_Emoji}/gv;
 const markdown = /^(?:#{1,3}|-#|>{1,3}|[-*]|\d+\.)[ \t]|\[[^\]\n]+\]\(https?:\/\/|(?<!\\)(\*\*\*|\*\*|__|~~|\|\||\*|_)(?=\S)[^\n]+?\1|`[^\n]*`/m;
 const wordBoundaryCharacters = /[\p{L}\p{N}_]/u.source;
 const normalize = text => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
-const defaults = {enabled: false, rules: {}, roles: [], channels: [], users: []};
+const staffPermissions = [P.Administrator, P.ManageGuild, P.ManageMessages];
+const defaults = {enabled: false, staffExempt: true, rules: {}, roles: [], channels: [], users: []};
 const problem = message => Object.assign(new Error(message), {publicMessage: message});
 
 function list(value, limit, pattern, label) {
-  if (!Array.isArray(value) || value.length > limit) throw problem(`Vérifiez ${label}.`);
+  if (!Array.isArray(value) || value.length > limit) throw problem(`Vérifie ${label}.`);
   const entries = value.map(item => typeof item === "string" ? item.trim() : "");
-  if (!entries.every(item => pattern.test(item))) throw problem(`Vérifiez ${label}.`);
+  if (!entries.every(item => pattern.test(item))) throw problem(`Vérifie ${label}.`);
   return [...new Set(entries)];
 }
 
@@ -52,15 +53,15 @@ function normalizeSettings(body, available) {
     if (!rule) continue;
     const enabled = rule.enabled === true;
     if (enabled && spec.input === "number" && (!Number.isInteger(rule.limit) || rule.limit < spec.min || rule.limit > spec.max)) {
-      throw problem(`${spec.title} : choisissez une limite de ${spec.min} à ${spec.max}.`);
+      throw problem(`${spec.title} : choisis une limite de ${spec.min} à ${spec.max}.`);
     }
     const values = spec.input === "words" ? list(rule.values, 40, /^[^\r\n]{1,65}$/, "les mots interdits")
       : spec.input === "pings" ? list(rule.values, 40, ping, "les pings interdits") : undefined;
-    if (enabled && values && !values.length) throw problem(`${spec.title} : ajoutez au moins une valeur.`);
+    if (enabled && values && !values.length) throw problem(`${spec.title} : ajoute au moins une valeur.`);
     selected[key] = {enabled, ...exceptions(rule), ...(spec.input === "number" ? {limit: rule.limit ?? spec.default} : {values})};
   }
-  if (body.enabled && !Object.values(selected).some(rule => rule.enabled)) throw problem("Activez au moins une règle.");
-  return {enabled: body.enabled, rules: selected, ...exceptions(body)};
+  if (body.enabled && !Object.values(selected).some(rule => rule.enabled)) throw problem("Active au moins une règle.");
+  return {enabled: body.enabled, staffExempt: body.staffExempt !== false, rules: selected, ...exceptions(body)};
 }
 
 function exempt(message, config) {
@@ -69,6 +70,9 @@ function exempt(message, config) {
       || config.users?.includes(message.author.id)) return true;
   return Boolean(config.roles?.length && (!message.member || config.roles.some(id => message.member.roles.cache.has(id))));
 }
+
+const isStaff = message => message.author.id === message.guild?.ownerId
+  || Boolean(message.member?.permissions?.any(staffPermissions, false));
 
 function linkMatches(text, discord) {
   for (const match of text.matchAll(/https?:\/\/[^\s<>]+|(?:^|[\s<(])(?:[\p{L}\d-]+\.)+(?:[\p{L}]{2,24})(?::\d+)?(?:[/?#][^\s<>]*)?(?![\p{L}\d-])/giu)) {
@@ -135,7 +139,7 @@ function registerAutoMod(client, {read, save, directory, contentAccess, log = ()
   async function inspect(message, edited) {
     const config = guilds[message.guildId];
     if (!contentAccess || !config?.enabled || !message.author || message.author.bot || message.webhookId || message.system || !message.deletable) return;
-    if (exempt(message, config)) return;
+    if ((config.staffExempt !== false && isStaff(message)) || exempt(message, config)) return;
     const active = Object.fromEntries(Object.entries(config.rules).filter(([, rule]) => rule.enabled && !exempt(message, rule)));
     const spam = !edited && active.flood && tooFast(message, active.flood.limit);
     const media = active.media && (message.stickers?.size || message.attachments?.some(file =>
@@ -159,4 +163,4 @@ function registerAutoMod(client, {read, save, directory, contentAccess, log = ()
   return {status, configure};
 }
 
-module.exports = {registerAutoMod};
+module.exports = {registerAutoMod, normalizeSettings, violation};

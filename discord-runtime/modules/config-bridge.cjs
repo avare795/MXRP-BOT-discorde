@@ -14,7 +14,7 @@ function error(message) {
 }
 
 function requireId(value, label) {
-  if (typeof value !== "string" || !idPattern.test(value)) throw error(`Choisissez ${label}.`);
+  if (typeof value !== "string" || !idPattern.test(value)) throw error(`Choisis ${label}.`);
   return value;
 }
 
@@ -22,7 +22,7 @@ async function targetFor(guild, id) {
   const [channel, bot] = await Promise.all([
     guild.channels.fetch(requireId(id, "un salon"), {force: true}), guild.members.fetchMe({force: true}),
   ]);
-  if (!channel || !textTypes.includes(channel.type)) throw error("Choisissez un salon textuel ou d’annonces.");
+  if (!channel || !textTypes.includes(channel.type)) throw error("Choisis un salon textuel ou d’annonces.");
   const permissions = channel.permissionsFor(bot);
   if (!permissions.has([P.ViewChannel, P.SendMessages])) {
     throw error("MXRP doit pouvoir voir ce salon et y envoyer des messages.");
@@ -58,7 +58,7 @@ async function listSettings(guild, configuration) {
 async function normalizeLogs(guild, body) {
   const {enabled, defaultChannel = "", ignored = [], destinations} = body;
   if (typeof enabled !== "boolean" || !destinations || typeof destinations !== "object" || Array.isArray(destinations)) {
-    throw error("Vérifiez les réglages des logs.");
+    throw error("Vérifie les réglages des logs.");
   }
   if (defaultChannel) requireId(defaultChannel, "un salon par défaut");
   if (!Array.isArray(ignored) || ignored.length > 500) throw error("La liste des salons ignorés est invalide.");
@@ -69,7 +69,7 @@ async function normalizeLogs(guild, body) {
     const channel = value.channel || "";
     if (channel) requireId(channel, "un salon de destination");
     if (enabled && value.enabled) {
-      if (!channel && !defaultChannel) throw error("Choisissez un salon pour chaque type activé, ou définissez un salon par défaut.");
+      if (!channel && !defaultChannel) throw error("Choisis un salon pour chaque type activé, ou définis un salon par défaut.");
       if (channel) targets.add(channel);
     }
     normalized[key] = {enabled: value.enabled, channel};
@@ -125,7 +125,9 @@ function startConfigBridge(client, panelDirectory, actions) {
       }
       if (section === "stats") {
         const stats = await actions.stats(guild, body);
-        logChange(body.action === "remove" ? "Suivi d’un compteur arrêté" : "Compteur de statistiques ajouté");
+        const label = {remove: "Suivi d’un compteur arrêté", edit: "Compteur de statistiques modifié",
+          "repair-team": "Compteurs Team reliés", refresh: ""}[body.action] ?? "Compteur de statistiques ajouté";
+        if (label) logChange(label);
         return send(200, stats);
       }
       if (section === "automod") {
@@ -175,7 +177,7 @@ function startConfigBridge(client, panelDirectory, actions) {
           return send(200, panels);
         }
         if (body.action === "availability") {
-          if (typeof body.paused !== "boolean") throw error("Choisissez l’état des ouvertures de tickets.");
+          if (typeof body.paused !== "boolean") throw error("Choisis l’état des ouvertures de tickets.");
           const result = actions.ticketAvailability(id, body.paused);
           logChange(body.paused ? "Ouvertures de tickets mises en pause" : "Ouvertures de tickets réactivées");
           return send(200, result);
@@ -203,12 +205,12 @@ function startConfigBridge(client, panelDirectory, actions) {
         for (const [kind, label] of notices) {
           const entry = body[kind];
           if (!entry || typeof entry.enabled !== "boolean" || typeof entry.message !== "string" || entry.message.length > 1800) {
-            throw error(`Vérifiez le message ${label} (1 800 caractères maximum).`);
+            throw error(`Vérifie le message ${label} (1 800 caractères maximum).`);
           }
           const message = entry.message.trim();
           const channel = entry.channel || "";
           if (entry.enabled) {
-            if (!message) throw error(`Écrivez un message ${label}.`);
+            if (!message) throw error(`Écris un message ${label}.`);
             await targetFor(guild, channel);
           } else if (channel) {
             requireId(channel, "un salon");
@@ -222,7 +224,7 @@ function startConfigBridge(client, panelDirectory, actions) {
           normalized.captcha = body.captcha;
         }
         if (Object.hasOwn(body, "arrivalRoles")) {
-          if (!Array.isArray(body.arrivalRoles) || body.arrivalRoles.length > 10) throw error("Choisissez jusqu’à 10 rôles d’arrivée.");
+          if (!Array.isArray(body.arrivalRoles) || body.arrivalRoles.length > 10) throw error("Choisis jusqu’à 10 rôles d’arrivée.");
           normalized.arrivalRoles = [...new Set(body.arrivalRoles.map(role => requireId(role, "un rôle Discord")))];
           if (normalized.arrivalRoles.length) {
             const [roles, bot] = await Promise.all([guild.roles.fetch(), guild.members.fetchMe({force: true})]);
@@ -235,7 +237,7 @@ function startConfigBridge(client, panelDirectory, actions) {
         }
         if (Object.hasOwn(body, "arrivalPingChannels")) {
           if (!Array.isArray(body.arrivalPingChannels) || body.arrivalPingChannels.length > 5) {
-            throw error("Choisissez jusqu’à 5 salons pour les mentions éclair.");
+            throw error("Choisis jusqu’à 5 salons pour les mentions éclair.");
           }
           normalized.arrivalPingChannels = [...new Set(body.arrivalPingChannels.map(channel => requireId(channel, "un salon Discord")))];
           await Promise.all(normalized.arrivalPingChannels.map(channel => targetFor(guild, channel)));
@@ -256,11 +258,11 @@ function startConfigBridge(client, panelDirectory, actions) {
         return send(200, {});
       }
       const mention = body.mention;
-      if (!["none", "everyone", "role", "both"].includes(mention)) throw error("Choisissez une mention.");
+      if (!["none", "everyone", "role", "both"].includes(mention)) throw error("Choisis une mention.");
       let roleIds = [];
       if (["role", "both"].includes(mention)) {
         if (!Array.isArray(body.roles) || !body.roles.length || body.roles.length > 5) {
-          throw error("Choisissez de un à cinq rôles.");
+          throw error("Choisis de un à cinq rôles.");
         }
         roleIds = [...new Set(body.roles.map(role => requireId(role, "un rôle Discord")))];
         const roles = await Promise.all(roleIds.map(role => guild.roles.fetch(role)));
@@ -279,7 +281,7 @@ function startConfigBridge(client, panelDirectory, actions) {
       if (cause.publicMessage) return send(400, {error: cause.publicMessage});
       if (cause instanceof SyntaxError) return send(400, {error: "Formulaire invalide."});
       console.error("Configuration web en échec", cause.code || cause.name);
-      return send(502, {error: "Discord a refusé l’action ou est indisponible. Vérifiez les permissions de MXRP."});
+      return send(502, {error: "Discord a refusé l’action ou est indisponible. Vérifie les permissions de MXRP."});
     }
   });
   server.on("error", cause => console.error("Accès au tableau de bord indisponible", cause.code || cause.name));

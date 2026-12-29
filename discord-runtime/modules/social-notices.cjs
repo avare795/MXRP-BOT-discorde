@@ -16,7 +16,7 @@ async function responseFor(url, options = {}) {
   const response = await fetch(url, {...options, redirect: "error", signal: AbortSignal.timeout(15_000)});
   if (!response.ok) {
     const message = response.status === 401 || response.status === 403
-      ? "Accès refusé par la plateforme. Vérifiez les autorisations ou les identifiants."
+      ? "Accès refusé par la plateforme. Vérifie les autorisations ou les identifiants."
       : response.status === 404 ? "Compte ou chaîne introuvable."
         : response.status === 429 ? "Limite de requêtes atteinte. Une nouvelle tentative est prévue."
           : `La plateforme a répondu HTTP ${response.status}.`;
@@ -106,7 +106,7 @@ async function tiktok(source, remember) {
       client_key: credentials.clientId, client_secret: credentials.clientSecret,
       grant_type: "refresh_token", refresh_token: credentials.refreshToken,
     }));
-    if (!token.access_token) throw problem("TikTok a refusé le renouvellement du jeton. Vérifiez les identifiants et le droit video.list.");
+    if (!token.access_token) throw problem("TikTok a refusé le renouvellement du jeton. Vérifie les identifiants et le droit video.list.");
     remember({accessToken: token.access_token, refreshToken: token.refresh_token || credentials.refreshToken,
       expiresAt: Date.now() + token.expires_in * 1000});
   }
@@ -114,7 +114,7 @@ async function tiktok(source, remember) {
     method: "POST", headers: {...bearer(credentials.accessToken), "Content-Type": "application/json"},
     body: JSON.stringify({max_count: 20}),
   });
-  if (result.error?.code && result.error.code !== "ok") throw problem("TikTok a refusé l’accès aux vidéos. Vérifiez le droit video.list.");
+  if (result.error?.code && result.error.code !== "ok") throw problem("TikTok a refusé l’accès aux vidéos. Vérifie le droit video.list.");
   return (result.data?.videos || []).map(video => ({id: video.id, title: video.title || video.video_description, url: video.share_url}));
 }
 
@@ -128,7 +128,7 @@ const youtubeHosts = new Set(["youtube.com", "www.youtube.com", "m.youtube.com",
 async function resolveYouTubeAccount(value) {
   const input = typeof value === "string" ? value.trim() : "";
   if (youtubeChannelId.test(input)) return input;
-  const invalid = () => problem("Collez le lien d’une chaîne ou d’une vidéo YouTube publique, ou saisissez son @pseudo.");
+  const invalid = () => problem("Colle le lien d’une chaîne ou d’une vidéo YouTube publique, ou saisis son @pseudo.");
   let url;
   try {
     url = new URL(input.startsWith("@") ? `https://www.youtube.com/${input}`
@@ -173,9 +173,9 @@ async function resolveYouTubeAccount(value) {
       break;
     }
   } catch {
-    throw problem("Impossible de joindre YouTube. Réessayez dans un instant.");
+    throw problem("Impossible de joindre YouTube. Réessaie dans un instant.");
   }
-  throw problem("Impossible d’identifier la chaîne avec ce lien. Essayez le lien public de la chaîne ou son identifiant UC…");
+  throw problem("Impossible d’identifier la chaîne avec ce lien. Essaie le lien public de la chaîne ou son identifiant UC…");
 }
 
 function identity(platform, value) {
@@ -183,19 +183,19 @@ function identity(platform, value) {
   if (platform === "youtube") {
     const id = account.match(/^(?:https:\/\/(?:www\.)?youtube\.com\/channel\/)?(UC[\w-]{22})\/?$/i)?.[1];
     if (id) return id;
-    throw problem("YouTube : utilisez l’identifiant UC… ou l’URL /channel/ de la chaîne.");
+    throw problem("YouTube : utilise l’identifiant UC… ou l’URL /channel/ de la chaîne.");
   }
   if (platform === "twitch") {
     const login = account.match(/^(?:https:\/\/(?:www\.)?twitch\.tv\/|@)?([\w]{1,25})\/?$/i)?.[1];
     if (login) return login.toLowerCase();
-    throw problem("Twitch : indiquez le pseudo ou l’URL de la chaîne.");
+    throw problem("Twitch : indique le pseudo ou l’URL de la chaîne.");
   }
   if (platform === "instagram") {
     if (!account || account === "me" || /^\d{5,25}$/.test(account)) return account || "me";
     const username = account.match(/^@([a-z\d._]{1,30})$/i)?.[1]
       || account.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([a-z\d._]{1,30})\/?(?:[?#].*)?$/i)?.[1];
     if (username && !/^\.+$/.test(username)) return "@" + username.toLowerCase();
-    throw problem("Instagram : collez le lien du profil ou saisissez son @pseudo. Vous pouvez aussi indiquer « me » ou l’identifiant numérique.");
+    throw problem("Instagram : colle le lien du profil ou saisis son @pseudo. Tu peux aussi indiquer « me » ou l’identifiant numérique.");
   }
   return "Compte TikTok autorisé";
 }
@@ -229,22 +229,22 @@ function registerSocialNotices(client, {read, save, directory}) {
     const index = sources.findIndex(source => source.id === body.id);
     if (body.id && index < 0) throw problem("Ce compte suivi est introuvable.");
     if (body.action === "remove") {
-      if (index < 0) throw problem("Choisissez un compte à retirer.");
+      if (index < 0) throw problem("Choisis un compte à retirer.");
       sources.splice(index, 1);
       persist();
       return status(guild);
     }
     const old = sources[index];
     const platform = body.platform;
-    if (!Object.hasOwn(platforms, platform) || (old && old.platform !== platform)) throw problem("Choisissez une plateforme.");
+    if (!Object.hasOwn(platforms, platform) || (old && old.platform !== platform)) throw problem("Choisis une plateforme.");
     const account = identity(platform, body.account);
     const label = typeof body.label === "string" ? body.label.trim() : "";
-    if (label.length > 80 || typeof body.enabled !== "boolean") throw problem("Vérifiez le nom et l’état du compte.");
+    if (label.length > 80 || typeof body.enabled !== "boolean") throw problem("Vérifie le nom et l’état du compte.");
     const fields = platforms[platform].fields;
     const entries = Object.entries(body.credentials || {}).filter(([, value]) => value !== "");
     if (entries.some(([key, value]) => !fields.includes(key) || typeof value !== "string"
         || !value.trim() || value.length > 4096)) throw problem("Identifiants de plateforme invalides.");
-    if (entries.length && !local) throw problem("Pour enregistrer des identifiants, utilisez le tableau de bord MXRP Host.");
+    if (entries.length && !local) throw problem("Pour enregistrer des identifiants, utilise le tableau de bord MXRP Host.");
     const changingAccount = !old || old.account !== account;
     const credentials = {...old?.credentials, ...Object.fromEntries(entries.map(([key, value]) => [key, value.trim()]))};
     if (entries.length && platform !== "instagram") {

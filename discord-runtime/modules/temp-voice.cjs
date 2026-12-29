@@ -11,10 +11,10 @@ const quiet = {allowedMentions: {parse: []}};
 const scope = "temp-voice:";
 const defaultConfig = {enabled: false, lobby: ""};
 const memberActions = {
-  allow: {label: "Accès autorisé", list: "allowed", prompt: "Choisir un membre à autoriser ou retirer"},
-  kick: {label: "Expulser", prompt: "Choisir un membre à sortir du vocal"},
-  ban: {label: "Bannir / débannir", list: "banned", prompt: "Choisir un membre à bannir ou débannir"},
-  mute: {label: "Couper / rétablir le micro", list: "muted", prompt: "Choisir un membre à rendre muet ou rétablir"},
+  allow: {label: "Accès autorisé", emoji: "✅", list: "allowed", prompt: "Choisir un membre à autoriser ou retirer"},
+  kick: {label: "Expulser", emoji: "👢", prompt: "Choisir un membre à sortir du vocal"},
+  ban: {label: "Bannir / débannir", emoji: "⛔", list: "banned", prompt: "Choisir un membre à bannir ou débannir"},
+  mute: {label: "Couper / rétablir le micro", emoji: "🔇", list: "muted", prompt: "Choisir un membre à rendre muet ou rétablir"},
 };
 const protectedPermissions = [P.Administrator, P.ManageGuild, P.ManageChannels, P.MoveMembers, P.MuteMembers];
 
@@ -63,7 +63,7 @@ function registerTempVoice(client, {read, save, directory}) {
     rooms: Object.entries(data.rooms).filter(([, room]) => room.guild === guild).map(([id]) => id)});
 
   async function configure(guild, body) {
-    if (typeof body.enabled !== "boolean") throw problem("Choisissez si la création automatique doit être active.");
+    if (typeof body.enabled !== "boolean") throw problem("Choisis si la création automatique doit être active.");
     if (configuring.has(guild.id)) throw problem("Les réglages de ce serveur sont déjà en cours de modification.");
     configuring.add(guild.id);
     try {
@@ -76,7 +76,7 @@ function registerTempVoice(client, {read, save, directory}) {
             reason: "Salon d’entrée des vocaux temporaires MXRP"})).id;
         } else {
           const channel = lobby ? await guild.channels.fetch(lobby) : null;
-          if (channel?.type !== ChannelType.GuildVoice || data.rooms[lobby]) throw problem("Choisissez un salon vocal permanent.");
+          if (channel?.type !== ChannelType.GuildVoice || data.rooms[lobby]) throw problem("Choisis un salon vocal permanent.");
           if (!channel.permissionsFor(bot)?.has(required)) throw problem("MXRP doit pouvoir gérer ce vocal et ses permissions, déplacer les membres et écrire dans son chat.");
         }
       }
@@ -93,14 +93,14 @@ function registerTempVoice(client, {read, save, directory}) {
 
   function controls() {
     const settings = [
-      ["edit", "Nom et places", ButtonStyle.Primary],
-      ["lock", "Verrouiller / ouvrir", ButtonStyle.Secondary],
-      ["hide", "Masquer / afficher", ButtonStyle.Secondary],
+      ["edit", "Nom et places", ButtonStyle.Primary, "✏️"],
+      ["lock", "Verrouiller / ouvrir", ButtonStyle.Secondary, "🔒"],
+      ["hide", "Masquer / afficher", ButtonStyle.Secondary, "👁️"],
     ];
     const access = Object.entries(memberActions).map(([id, action]) =>
-      [id, action.label, id === "kick" || id === "ban" ? ButtonStyle.Danger : ButtonStyle.Secondary]);
-    return [settings, access].map(actions => new ActionRowBuilder().addComponents(actions.map(([id, label, style]) =>
-      new ButtonBuilder().setCustomId(scope + id).setLabel(label).setStyle(style))));
+      [id, action.label, id === "kick" || id === "ban" ? ButtonStyle.Danger : ButtonStyle.Secondary, action.emoji]);
+    return [settings, access].map(actions => new ActionRowBuilder().addComponents(actions.map(([id, label, style, emoji]) =>
+      new ButtonBuilder().setCustomId(scope + id).setLabel(label).setStyle(style).setEmoji(emoji))));
   }
 
   async function postControls(channel) {
@@ -118,7 +118,7 @@ function registerTempVoice(client, {read, save, directory}) {
           .some(row => row.components.some(component => component.customId?.startsWith(scope))));
       }
       if (!message) message = await channel.send({
-        content: "Le propriétaire peut régler ce vocal et gérer l’accès des membres. Les sanctions s’appliquent uniquement ici.",
+        content: `## 🎙️ Vocal de <@${room.owner}>\n**Première ligne** : nom, nombre de places et accès au salon.\n**Deuxième ligne** : autoriser, expulser, bannir ou couper le micro d’un membre. Ces sanctions s’appliquent uniquement ici.\n-# Le salon disparaît quand il est vide. Si le propriétaire part, un membre présent reprend les réglages.`,
         components: controls(), ...quiet,
       });
       if (!data.rooms[channel.id]) return;

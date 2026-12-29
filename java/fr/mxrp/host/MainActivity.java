@@ -4,11 +4,17 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import java.io.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
 import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 import java.net.*;
@@ -17,19 +23,34 @@ import java.util.*;
 public final class MainActivity extends Activity {
     private static final int PICK_UPDATE = 81;
     private static final int ALLOW_INSTALL = 82;
+    private static final int BACKGROUND = 0xff0e141d, SURFACE = 0xff17212e, LINE = 0xff2b3a4c, FIELD = 0xff111a25,
+        TEXT = 0xffedf3f9, MUTED = 0xffa9b9ca, ACCENT = 0xff6ee1c1, ON_ACCENT = 0xff0c2a24, RAISED = 0xff202d3d,
+        OK = 0xff62dca6, WARN = 0xfff2bd63, DANGER = 0xffff8a86;
     private SharedPreferences prefs;
-    private Button updateButton;
+    private Button updateButton, saveButton, openButton, copyButton, stopButton;
     private File pendingInstall;
-    private CheckBox lan, boot, stayAwake;
-    private TextView status;
+    private Switch lan, boot, stayAwake;
+    private TextView hostState, botState, address, fingerprint, passwordState;
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         public void run() {
-            status.setText(HostService.state + "\n\nSur le téléphone\nhttps://127.0.0.1:8765/" +
-                (prefs.getBoolean("lan", false) ? "\n\nSur le PC (même Wi-Fi)\n" + address() : "") +
-                "\n\nTableau de bord • " + (DashboardAuth.configured(prefs) ? "mot de passe configuré" : "choisis un mot de passe ci-dessus") +
-                "\n\n" + HostService.botState +
-                (HostService.fingerprint.isEmpty() ? "" : "\n\nEmpreinte SHA-256 du certificat local\n" + HostService.fingerprint));
+            boolean active = HostService.state.equals("Hébergement actif");
+            show(hostState, "●  " + HostService.state);
+            hostState.setTextColor(active ? OK : WARN);
+            show(botState, active ? HostService.botState : "Les bots sont hors ligne tant que l’hébergement est arrêté.");
+            boolean network = prefs.getBoolean("lan", false);
+            String addresses = network ? address() : "Accès PC désactivé dans les options ci-dessous.";
+            show(address, addresses);
+            copyButton.setEnabled(addresses.startsWith("https://"));
+            show(fingerprint, HostService.fingerprint.isEmpty() ? "" : "Empreinte SHA-256 du certificat, à comparer si le navigateur affiche un avertissement\n" + HostService.fingerprint);
+            boolean secured = DashboardAuth.configured(prefs);
+            show(passwordState, secured ? "Mot de passe configuré. Saisis-en un nouveau pour le remplacer." : "Choisis un mot de passe de 8 caractères minimum pour ouvrir le tableau de bord.");
+            passwordState.setTextColor(secured ? MUTED : WARN);
+            openButton.setEnabled(active);
+            openButton.setAlpha(active ? 1f : .5f);
+            stopButton.setEnabled(active);
+            stopButton.setAlpha(active ? 1f : .5f);
+            show(saveButton, active ? "Enregistrer et relancer" : "Enregistrer et démarrer");
             timer.postDelayed(this, 1500);
         }
     };
@@ -43,32 +64,46 @@ public final class MainActivity extends Activity {
         }
         if (prefs.getBoolean("running", false) && !HostService.state.equals("Hébergement actif"))
             startForegroundService(new Intent(this, HostService.class));
+        getWindow().setStatusBarColor(BACKGROUND);
+        getWindow().setNavigationBarColor(BACKGROUND);
         var scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BACKGROUND);
+        scroll.setFitsSystemWindows(true);
+        scroll.setFillViewport(true);
         var page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        int inset = (int)(24 * getResources().getDisplayMetrics().density);
-        page.setPadding(inset, inset * 2, inset, inset * 2);
-        scroll.setFillViewport(true);
+        page.setPadding(dp(16), dp(20), dp(16), dp(32));
         scroll.addView(page);
         setContentView(scroll);
-        var title = new TextView(this);
-        title.setText("MXRP BOT discorde");
-        title.setTextSize(34);
-        page.addView(title);
-        try {
-            var version = new TextView(this);
-            version.setText("Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
-            page.addView(version);
-        } catch (PackageManager.NameNotFoundException e) {
-            android.util.Log.w("MXRPHost", "Version installée introuvable", e);
-        }
+        header(page);
+
+        var status = card(page, null);
+        hostState = text(status, "", 19, OK, true);
+        botState = text(status, "", 15, MUTED, false);
+        openButton = button(status, "Ouvrir le tableau de bord", ACCENT, ON_ACCENT, () ->
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
+
+        var computer = card(page, "Depuis un PC sur le même Wi-Fi");
+        address = text(computer, "", 18, TEXT, true);
+        address.setTextIsSelectable(true);
+        copyButton = button(computer, "Copier l’adresse", RAISED, TEXT, this::copyAddress);
+        button(computer, "Modifier l’adresse IP Wi-Fi", RAISED, TEXT, this::openWifiSettings);
+        fingerprint = text(computer, "", 12, MUTED, false);
+        fingerprint.setTextIsSelectable(true);
+
+        var access = card(page, "Mot de passe du tableau de bord");
+        passwordState = text(access, "", 14, MUTED, false);
         var password = new EditText(this);
         password.setSingleLine();
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        password.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        password.setHint("Mot de passe du tableau de bord");
-        page.addView(password);
-        button(page, "Enregistrer le mot de passe", () -> {
+        password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        password.setHint("Nouveau mot de passe");
+        password.setHintTextColor(0xff8395a9);
+        password.setTextColor(TEXT);
+        password.setBackground(shape(FIELD, 0xff4a5d74));
+        password.setPadding(dp(14), dp(12), dp(14), dp(12));
+        access.addView(password, spaced(12));
+        button(access, "Enregistrer le mot de passe", RAISED, TEXT, () -> {
             try {
                 DashboardAuth.setPassword(prefs, password.getText().toString());
                 password.setText("");
@@ -80,39 +115,115 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, "Impossible d’enregistrer le mot de passe", Toast.LENGTH_LONG).show();
             }
         });
-        status = new TextView(this);
-        status.setTextSize(16);
-        status.setTextIsSelectable(true);
-        status.setPadding(0, inset, 0, inset);
-        lan = new CheckBox(this);
-        lan.setText("Autoriser l’accès PC sur le réseau local de confiance");
-        lan.setChecked(prefs.getBoolean("lan", false));
-        page.addView(lan);
-        boot = new CheckBox(this);
-        boot.setText("Reprendre après redémarrage du téléphone");
-        boot.setChecked(prefs.getBoolean("boot", false));
-        page.addView(boot);
-        stayAwake = new CheckBox(this);
-        stayAwake.setText("Maintenir l’hébergement actif écran éteint");
-        stayAwake.setChecked(prefs.getBoolean("stayAwake", true));
-        page.addView(stayAwake);
-        button(page, "Enregistrer et démarrer", this::saveHostOptions);
-        page.addView(status);
-        button(page, "Modifier l’adresse IP Wi-Fi", this::openWifiSettings);
-        button(page, "Ouvrir le tableau de bord", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://127.0.0.1:8765/"))));
-        updateButton = new Button(this);
-        updateButton.setText("Mettre à jour MXRP");
-        updateButton.setOnClickListener(view -> openUpdateMenu());
-        page.addView(updateButton);
-        button(page, "Arrêter l’hébergement", () -> {
-            prefs.edit().putBoolean("running", false).apply();
-            stopService(new Intent(this, HostService.class));
-        });
-        button(page, "Optimisation de la batterie Android", () ->
+
+        var options = card(page, "Options d’hébergement");
+        lan = option(options, "Accès depuis le PC, sur un réseau de confiance", "lan", false);
+        boot = option(options, "Reprendre après un redémarrage du téléphone", "boot", false);
+        stayAwake = option(options, "Rester actif quand l’écran est éteint", "stayAwake", true);
+        saveButton = button(options, "Enregistrer et démarrer", RAISED, TEXT, this::saveHostOptions);
+
+        var maintenance = card(page, "Entretien");
+        updateButton = button(maintenance, "Mettre à jour MXRP", RAISED, TEXT, this::openUpdateMenu);
+        button(maintenance, "Optimisation de la batterie Android", RAISED, TEXT, () ->
             startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
-        button(page, "Paramètres Android de l’application", () ->
+        button(maintenance, "Paramètres Android de l’application", RAISED, TEXT, () ->
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        stopButton = button(maintenance, "Arrêter l’hébergement", 0xff3a2029, DANGER, this::confirmStop);
         openPreparedFromNotification(getIntent());
+    }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private static void show(TextView view, String value) {
+        // Rewriting identical text would clear the user's selection.
+        if (!value.contentEquals(view.getText())) view.setText(value);
+        view.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private GradientDrawable shape(int color, int border) {
+        var shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(8));
+        shape.setStroke(dp(1), border);
+        return shape;
+    }
+
+    private LinearLayout.LayoutParams spaced(int top) {
+        var params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(top);
+        return params;
+    }
+
+    private void header(LinearLayout page) {
+        var row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        var logo = new ImageView(this);
+        logo.setImageResource(getResources().getIdentifier("mxrp_logo", "drawable", getPackageName()));
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        var names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+        text(names, "MXRP BOT discorde", 22, TEXT, true);
+        try {
+            text(names, "Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName, 13, MUTED, false);
+        } catch (PackageManager.NameNotFoundException e) {
+            android.util.Log.w("MXRPHost", "Version installée introuvable", e);
+        }
+        row.addView(names);
+        page.addView(row);
+    }
+
+    private LinearLayout card(LinearLayout page, String title) {
+        var card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(shape(SURFACE, LINE));
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
+        page.addView(card, spaced(14));
+        if (title != null) text(card, title, 16, TEXT, true);
+        return card;
+    }
+
+    private TextView text(LinearLayout parent, String value, int size, int color, boolean strong) {
+        var view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setLineSpacing(0, 1.15f);
+        if (strong) view.setTypeface(Typeface.DEFAULT_BOLD);
+        parent.addView(view, spaced(parent.getChildCount() == 0 ? 0 : 4));
+        return view;
+    }
+
+    private Switch option(LinearLayout parent, String label, String key, boolean fallback) {
+        var option = new Switch(this);
+        option.setText(label);
+        option.setTextSize(15);
+        option.setTextColor(TEXT);
+        option.setMinHeight(dp(52));
+        option.setChecked(prefs.getBoolean(key, fallback));
+        var states = new int[][]{{android.R.attr.state_checked}, {}};
+        option.setThumbTintList(new ColorStateList(states, new int[]{ACCENT, MUTED}));
+        option.setTrackTintList(new ColorStateList(states, new int[]{0xff2f6b62, 0xff4a5d74}));
+        parent.addView(option, spaced(2));
+        return option;
+    }
+
+    private void copyAddress() {
+        String first = address.getText().toString().split("\n")[0];
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("MXRP", first));
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Adresse copiée", Toast.LENGTH_SHORT).show();
+    }
+
+    private void confirmStop() {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Arrêter l’hébergement ?")
+            .setMessage("Tous les bots de ce téléphone passeront hors ligne et le tableau de bord sera inaccessible.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Arrêter", (dialog, button) -> {
+                prefs.edit().putBoolean("running", false).apply();
+                stopService(new Intent(this, HostService.class));
+            }).show();
     }
 
     private void openWifiSettings() {
@@ -131,7 +242,7 @@ public final class MainActivity extends Activity {
         }
         new android.app.AlertDialog.Builder(this)
             .setTitle("Mettre à jour MXRP")
-            .setMessage("MXRP peut télécharger la dernière version de son dépôt GitHub privé. Android confirme ensuite l’installation.")
+            .setMessage("MXRP peut télécharger la dernière version depuis GitHub. Android confirme ensuite l’installation.")
             .setNegativeButton("Choisir un APK", (dialog, button) -> chooseUpdate())
             .setPositiveButton("Rechercher la mise à jour", (dialog, button) -> downloadUpdate())
             .show();
@@ -260,14 +371,21 @@ public final class MainActivity extends Activity {
         startForegroundService(new Intent(this, HostService.class));
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
+        Toast.makeText(this, "Options enregistrées", Toast.LENGTH_SHORT).show();
     }
 
-    private void button(LinearLayout page, String label, Runnable action) {
+    private Button button(LinearLayout parent, String label, int color, int textColor, Runnable action) {
         var b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTextColor(textColor);
+        b.setStateListAnimator(null);
+        b.setMinHeight(dp(50));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape(color, color == RAISED ? 0xff4a5d74 : color), null));
         b.setOnClickListener(v -> action.run());
-        page.addView(b);
+        parent.addView(b, spaced(10));
+        return b;
     }
     @Override protected void onResume() { super.onResume(); timer.post(refresh); }
     @Override protected void onPause() { timer.removeCallbacks(refresh); super.onPause(); }

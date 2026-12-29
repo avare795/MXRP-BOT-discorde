@@ -14,7 +14,7 @@ const category = (key, label) => channels(key, label, [ChannelType.GuildCategory
 const vocal = (key, label) => channels(key, label, [ChannelType.GuildVoice]);
 const eachLine = value => (value || "").split(/\r?\n/).map(item => item.trim()).filter(Boolean);
 const opt = (key, label) => ({value: key, label});
-const display = (item, fallback) => item?.trim().split("\n")[0] || fallback;
+const display = (item, fallback) => item?.trim().split("\n")[0].replace(/^(?:#{1,3}|-#|>)\s+|\*\*|__/g, "").trim() || fallback;
 const textEntry = (entry, fallback) => ({enabled: Boolean(entry?.enabled), channel: entry?.channel || "", message: entry?.message ?? fallback});
 const exceptions = saved => ({roles: saved?.roles || [], channels: saved?.channels || [], users: saved?.users || []});
 const exceptionsFields = (key, suffix = "") => [
@@ -25,16 +25,19 @@ const exceptionsFields = (key, suffix = "") => [
 
 const sections = {
   releases: {
+    emoji: "📦", hint: "Annonces GitHub de Ragdoll",
     title: "Releases Ragdoll", load: s => ({enabled: Boolean(s.releases?.enabled), channel: s.releases?.channel || "", mention: s.releases?.mention || "none", roles: s.releases?.roles || []}),
     fields: d => [toggle("enabled", "Annonces actives"), channel("channel", "Salon des releases"),
-      select("mention", "Mention", [opt("none", "Sans mention"), opt("everyone", "@everyone"), opt("role", "Rôles choisis")]),
-      ...(d.mention === "role" ? [roles("roles", "Rôles à notifier", 5)] : [])],
+      select("mention", "Mention", [opt("none", "Sans mention"), opt("everyone", "@everyone"), opt("role", "Rôles choisis"), opt("both", "@everyone et rôles choisis")]),
+      ...(["role", "both"].includes(d.mention) ? [roles("roles", "Rôles à notifier", 5)] : [])],
   },
   roadmap: {
+    emoji: "🗺️", hint: "Roadmap tenue à jour dans un salon",
     title: "Roadmap Ragdoll", load: s => ({enabled: Boolean(s.roadmap?.enabled), channel: s.roadmap?.channel || ""}),
     fields: () => [toggle("enabled", "Roadmap active"), channel("channel", "Salon de la roadmap")],
   },
   members: {
+    emoji: "👋", hint: "Messages, rôles et mentions à l’arrivée",
     title: "Accueil et départs",
     load: s => ({welcome: textEntry(s.members.welcome, ""), leave: textEntry(s.members.leave, ""),
       arrivalRoles: s.members.arrivalRoles || [], arrivalPingChannels: s.members.arrivalPingChannels || []}),
@@ -44,6 +47,7 @@ const sections = {
       roles("arrivalRoles", "Rôles à l’arrivée"), channel("arrivalPingChannels", "Salons des mentions éclair", 5, true)],
   },
   tickets: {
+    emoji: "🎫", hint: "Créer ou modifier un panneau",
     title: "Panneaux de tickets",
     entities: s => s.panels.map(p => opt(p.id, display(p.message, p.id))),
     load: (s, id) => {
@@ -63,11 +67,13 @@ const sections = {
     saveLabel: "Publier le panneau",
   },
   "tickets-pause": {
+    emoji: "⏸️", hint: "Suspendre les nouveaux tickets",
     title: "Ouverture des tickets", api: "tickets",
     load: s => ({action: "availability", paused: Boolean(s.ticketAvailability?.paused)}),
     fields: () => [toggle("paused", "Mettre les nouveaux tickets en pause")],
   },
   "self-roles": {
+    emoji: "🎭", hint: "Publier un panneau de rôles",
     title: "Rôles à choisir",
     load: () => ({channel: "", text: "", amount: 1, choices: [{role: "", label: "", description: "", emoji: ""}]}),
     fields: d => [channel("channel", "Salon de publication"), text("text", "Texte du panneau", 1500, true),
@@ -80,6 +86,7 @@ const sections = {
     saveLabel: "Publier le panneau",
   },
   social: {
+    emoji: "📡", hint: "YouTube, Twitch, Instagram, TikTok",
     title: "Réseaux sociaux",
     note: "Les identifiants Twitch, Instagram et TikTok se saisissent dans le tableau de bord MXRP Host.",
     entities: s => s.social.map(p => opt(p.id, `${p.label} · ${p.platform}`)),
@@ -94,6 +101,7 @@ const sections = {
     remove: d => d.id && {action: "remove", id: d.id},
   },
   logs: {
+    emoji: "📚", hint: "Salons des journaux par activité",
     title: "Logs Discord",
     load: s => ({enabled: Boolean(s.logs.enabled), defaultChannel: s.logs.defaultChannel || "", ignored: s.logs.ignored || [],
       destinations: Object.fromEntries(s.logs.modules.map(({key}) => [key, {enabled: Boolean(s.logs.destinations[key]?.enabled), channel: s.logs.destinations[key]?.channel || ""}]))}),
@@ -102,13 +110,14 @@ const sections = {
         [toggle(`destinations.${key}.enabled`, name + " · activation"), channel(`destinations.${key}.channel`, name + " · salon")])],
   },
   automod: {
+    emoji: "🛡️", hint: "Règles et exceptions des messages",
     title: "Automodération",
-    load: s => ({enabled: Boolean(s.automod.enabled), ...exceptions(s.automod),
+    load: s => ({enabled: Boolean(s.automod.enabled), staffExempt: s.automod.staffExempt !== false, ...exceptions(s.automod),
       rules: Object.fromEntries(Object.entries(s.automod.definitions).map(([key, spec]) => {
         const rule = s.automod.rules[key];
         return [key, {enabled: Boolean(rule?.enabled), ...exceptions(rule), limit: rule?.limit ?? spec.default, values: (rule?.values || []).join("\n")}];
       }))}),
-    fields: (_, s) => [toggle("enabled", "Automodération active"), ...exceptionsFields("", " · toutes les règles"),
+    fields: (_, s) => [toggle("enabled", "Automodération active"), toggle("staffExempt", "Ne pas filtrer le staff"), ...exceptionsFields("", " · toutes les règles"),
       ...Object.entries(s.automod.definitions).flatMap(([key, spec]) => {
         const path = `rules.${key}.`;
         return [toggle(path + "enabled", spec.title + " · activation"),
@@ -119,6 +128,7 @@ const sections = {
     payload: d => ({...d, rules: Object.fromEntries(Object.entries(d.rules).map(([key, rule]) => [key, {...rule, values: eachLine(rule.values)}]))}),
   },
   honeypot: {
+    emoji: "🪤", hint: "Salon piège et images d’arnaque",
     title: "Protection contre les raids",
     load: s => ({enabled: Boolean(s.honeypot.enabled), channel: s.honeypot.channel || "", imageEnabled: Boolean(s.honeypot.imageEnabled)}),
     fields: () => [toggle("enabled", "Salon piège actif"), channels("channel", "Salon réservé au piège", [ChannelType.GuildText]),
@@ -126,6 +136,7 @@ const sections = {
     note: "Une détection peut supprimer les messages des 3 dernières heures et expulser leur auteur.",
   },
   stats: {
+    emoji: "📊", hint: "Compteurs dans les noms de vocaux",
     title: "Salons de statistiques",
     entities: s => s.stats.entries.map(entry => opt(entry.channel, entry.prefix)),
     load: (s, id) => id ? {existing: id} : {kind: "members", prefix: "Membres", mode: "new", channel: "", target: ""},
@@ -140,17 +151,20 @@ const sections = {
     saveLabel: "Ajouter le compteur",
   },
   "temp-voice": {
+    emoji: "🎙️", hint: "Vocal créé à l’arrivée d’un membre",
     title: "Vocaux temporaires",
     load: s => ({enabled: Boolean(s.tempVoice.enabled), lobby: s.tempVoice.lobby || "", create: false}),
     fields: d => [toggle("enabled", "Création automatique active"), toggle("create", "Créer un nouveau vocal d’entrée"),
       ...(d.create ? [] : [vocal("lobby", "Salon d’entrée existant")])],
   },
   "self-role-list": {
+    emoji: "🔗", hint: "Liens des panneaux en ligne",
     title: "Panneaux de rôles publiés",
     load: s => ({links: s.selfRoles.map(p => `[Ouvrir le panneau](${p.url})`)}),
     fields: () => [], readOnly: true,
   },
   message: {
+    emoji: "📣", hint: "Écrire dans un ou plusieurs salons",
     title: "Publier un message",
     load: () => ({channels: [], extra: "", content: "", image: "", notify: false}),
     fields: () => [channels("channels", "Salons de destination sur ce serveur", [ChannelType.GuildText, ChannelType.GuildAnnouncement,

@@ -83,9 +83,10 @@
           if (checked) selected.delete(role.id);
           else if (limit === 1) selected = new Set([role.id]);
           else if (selected.size < limit) selected.add(role.id);
-          else return notice(`Vous pouvez choisir jusqu’à ${limit} ${noun}s.`);
+          else return notice(`Tu peux choisir jusqu’à ${limit} ${noun}s.`, "error");
           render();
           onChange();
+          changed();
           if (limit === 1) {
             dropdown.open = false;
             summary.focus();
@@ -98,6 +99,7 @@
       if (!available.length) choices.append(element("p", query ? `Aucun ${noun} trouvé.` : `Aucun ${noun} disponible.`, "context"));
     }
 
+    const changed = () => container.dispatchEvent(new Event("change", {bubbles: true}));
     function render() {
       const active = roles.filter(role => selected.has(role.id) && !unavailable(role.id));
       summary.textContent = active.length === 1 && limit === 1 ? active[0].name
@@ -112,6 +114,7 @@
           selected.delete(role.id);
           render();
           onChange();
+          changed();
           summary.focus();
         });
         return chip;
@@ -221,19 +224,19 @@
     const guild = server.value;
     if (!guild || !settings) return;
     const paused = !settings.ticketAvailability?.paused;
-    if (paused && !window.confirm("Mettre en pause l’ouverture de nouveaux tickets sur ce serveur ?")) return;
+    if (paused && !await ask("Mettre en pause l’ouverture de nouveaux tickets sur ce serveur ?")) return;
     const saved = await request(`/mxrp/api/configuration/${guild}/tickets`, {action: "availability", paused});
     if (guild !== server.value) return;
     settings.ticketAvailability = saved;
     ticketAvailability();
-    notice(paused ? "Ouvertures de tickets mises en pause." : "Les membres peuvent de nouveau ouvrir des tickets.");
+    notice(paused ? "Ouvertures de tickets mises en pause." : "Les membres peuvent de nouveau ouvrir des tickets.", "success");
   }));
 
   const moduleViews = {
     tickets: ["tickets-empty", [ticketForms], (data, panel) => {
       ticketAvailability();
       populate(select(tickets, "panel"), "Nouveau panneau", data.panels.map(entry => ({
-        id: entry.id, name: `#${data.channels.find(channel => channel.id === entry.channel)?.name || entry.channel} · ${(entry.message || "Panneau de tickets").split("\n")[0].slice(0, 55)}`,
+        id: entry.id, name: `#${data.channels.find(channel => channel.id === entry.channel)?.name || entry.channel} · ${panelTitle(entry.message).slice(0, 55)}`,
       })), panel);
       ticketPanels();
       ticketPanel(panel);
@@ -272,9 +275,9 @@
   }
 
   const providers = {
-    youtube: {name: "YouTube", account: "Lien YouTube ou @pseudo", hint: "Collez le lien public d’une chaîne ou d’une vidéo. Le bot suivra la chaîne.", secrets: []},
+    youtube: {name: "YouTube", account: "Lien YouTube ou @pseudo", hint: "Colle le lien public d’une chaîne ou d’une vidéo. Le bot suivra la chaîne.", secrets: []},
     twitch: {name: "Twitch", account: "Pseudo ou URL Twitch", hint: "Annonce le début des lives. Il faut le Client ID et le Client Secret d’une application Twitch.", secrets: ["clientId", "clientSecret"]},
-    instagram: {name: "Instagram", account: "Lien du profil ou @pseudo", hint: "Enregistrez le profil ici. Pour activer les notifications, ajoutez un jeton longue durée autorisant ce compte professionnel.", secrets: ["accessToken"]},
+    instagram: {name: "Instagram", account: "Lien du profil ou @pseudo", hint: "Enregistre le profil ici. Pour activer les notifications, ajoute un jeton longue durée autorisant ce compte professionnel.", secrets: ["accessToken"]},
     tiktok: {name: "TikTok", account: "", hint: "Requiert une application TikTok autorisée pour video.list et un jeton de renouvellement du compte à suivre.", secrets: ["clientId", "clientSecret", "refreshToken"]},
   };
   let socialEditing = null;
@@ -358,9 +361,9 @@
             Object.assign(source, saved);
             updateLabels();
           }
-          notice("Salon des notifications enregistré pour " + source.label + ".");
+          notice("Salon des notifications enregistré pour " + source.label + ".", "success");
         } catch (error) {
-          if (guild === server.value) notice(error.message);
+          if (guild === server.value) notice(error.message, "error");
         } finally {
           channel.disabled = false;
           save.disabled = !destination || destination === source.channel;
@@ -460,7 +463,7 @@
         : acceptance
           ? "Supprimer définitivement le panneau du règlement ? Les nouveaux membres ne pourront plus obtenir le rôle Vérifié jusqu’à la publication d’un nouveau panneau."
           : "Supprimer définitivement ce message sur Discord ? Les rôles déjà attribués resteront.";
-      if (!window.confirm(warning)) return;
+      if (!await ask(warning, {accept: "Supprimer", danger: true})) return;
       const payload = {action: "remove", panel: id};
       if (acceptance) payload.confirmAcceptance = true;
       button.disabled = true;
@@ -468,18 +471,19 @@
         await request(`/mxrp/api/configuration/${guild}/${type}`, payload);
         if (guild !== server.value) return;
         await loadSettings();
-        notice("Message supprimé sur Discord.");
+        notice("Message supprimé sur Discord.", "success");
       } finally { button.disabled = false; }
     });
     return button;
   }
 
+  const panelTitle = message => (message || "").split("\n")[0].replace(/^(?:#{1,3}|-#|>)\s+|\*\*|__/g, "").trim() || "Panneau de tickets";
   function ticketPanels() {
     const list = byId("ticket-published-list");
     list.replaceChildren(...settings.panels.map(panel => {
       const item = element("article", "", "social-source");
       const channel = settings.channels.find(entry => entry.id === panel.channel);
-      const title = (panel.message || "Panneau de tickets").split("\n")[0].slice(0, 85);
+      const title = panelTitle(panel.message).slice(0, 85);
       const detail = element("div", "");
       detail.append(element("h4", title), element("p", channel ? "#" + channel.name : "Salon indisponible", "context"));
       const modify = element("button", "Modifier", "quiet");
@@ -817,6 +821,7 @@
     const enabled = select(automodForm, "enabled");
     enabled.checked = config?.enabled === true;
     enabled.disabled = config?.available !== true;
+    select(automodForm, "staffExempt").checked = config?.staffExempt !== false;
     byId("automod-unavailable").hidden = config?.available === true;
     automodRoles.set(settings.roles, config?.roles || []);
     automodChannels.set(settings.automodChannels || [], config?.channels || []);
@@ -900,13 +905,13 @@
       }
       const users = automodUsers();
       const config = await request(`/mxrp/api/configuration/${guild}/automod`, {
-        enabled: select(automodForm, "enabled").checked, rules,
+        enabled: select(automodForm, "enabled").checked, staffExempt: select(automodForm, "staffExempt").checked, rules,
         users, channels: automodChannels.values(), roles: automodRoles.values(),
       });
       if (guild !== server.value) return;
       settings.automod = config;
       automodFields(config);
-      notice(config.enabled ? "Automodération active. Exceptions enregistrées." : "Automodération désactivée. Réglages enregistrés.");
+      notice(config.enabled ? "Automodération active. Exceptions enregistrées." : "Automodération désactivée. Réglages enregistrés.", "success");
     });
   });
 
@@ -929,13 +934,13 @@
       const create = enabled && !channel;
       const newTrap = enabled && (!settings.honeypot?.enabled || channel !== settings.honeypot.channel);
       const newFilter = imageEnabled && !settings.honeypot?.imageEnabled;
-      if ((newTrap || newFilter) && !window.confirm("Activer la suppression des messages des 3 dernières heures et l’expulsion automatique pour cette protection ?")) return;
+      if ((newTrap || newFilter) && !await ask("Activer la suppression des messages des 3 dernières heures et l’expulsion automatique pour cette protection ?", {accept: "Activer", danger: true})) return;
       const result = await request(`/mxrp/api/configuration/${guild}/honeypot`, {channel, enabled, imageEnabled, create});
       if (guild !== server.value) return;
       settings.honeypot = result;
       if (create) await loadSettings();
       else honeypotFields(result);
-      notice("Réglages anti-spam enregistrés.");
+      notice("Réglages anti-spam enregistrés.", "success");
     });
   });
 
@@ -1007,8 +1012,8 @@
       const remove = element("button", "Arrêter", "quiet");
       remove.type = "button";
       remove.setAttribute("aria-label", "Arrêter le compteur " + entry.prefix);
-      remove.addEventListener("click", () => {
-        if (window.confirm("Arrêter l’actualisation de ce compteur ? Le salon Discord sera conservé.")) {
+      remove.addEventListener("click", async () => {
+        if (await ask("Arrêter l’actualisation de ce compteur ? Le salon Discord sera conservé.")) {
           void saveStats({action: "remove", channel: entry.channel});
         }
       });
@@ -1061,19 +1066,17 @@
   byId("refresh-stats").onclick = () => void saveStats({action: "refresh"});
   byId("repair-team-stats").onclick = () => void saveStats({action: "repair-team"});
   for (const name of ["kind", "mode"]) select(statsForm, name).addEventListener("change", statsInputs);
-  statsForm.addEventListener("submit", event => {
+  statsForm.addEventListener("submit", async event => {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(statsForm));
     if (statsEditing) {
       void saveStats({action: "edit", channel: statsEditing, kind: body.kind, prefix: body.prefix, target: body.target});
       return;
     }
-    if (body.mode === "existing" && !window.confirm("Autoriser MXRP à renommer ce salon vocal pour afficher le compteur ?")) return;
+    if (body.mode === "existing" && !await ask("Autoriser MXRP à renommer ce salon vocal pour afficher le compteur ?")) return;
     void saveStats(body);
   });
-  byId("stats-tab").addEventListener("click", () => perform(async () => {
-    section = "stats";
-    showSection(section);
+  byId("stats-tab").addEventListener("click", () => openSection("stats", async () => {
     await loadServerList();
     await loadSettings();
   }));
@@ -1099,7 +1102,7 @@
       const enabled = select(tempVoiceForm, "enabled").checked;
       const lobby = select(tempVoiceForm, "lobby").value;
       const create = enabled && lobby === "create";
-      if (create && !window.confirm("Créer le salon vocal d’entrée sur ce serveur Discord ?")) return;
+      if (create && !await ask("Créer le salon vocal d’entrée sur ce serveur Discord ?")) return;
       const result = await request(`/mxrp/api/configuration/${guild}/temp-voice`, {enabled, lobby, create});
       if (guild !== server.value) return;
       settings.tempVoice = result;
@@ -1110,9 +1113,7 @@
       feedback.hidden = false;
     });
   });
-  byId("temp-voice-tab").addEventListener("click", () => perform(async () => {
-    section = "temp-voice";
-    showSection(section);
+  byId("temp-voice-tab").addEventListener("click", () => openSection("temp-voice", async () => {
     await loadServerList();
     await loadSettings();
   }));
@@ -1125,7 +1126,7 @@
     if (!view) return;
     for (const element of view[1]) element.hidden = true;
     if (!guild) {
-      showModuleState(view, "Sélectionne un serveur Discord pour accéder à ses réglages.");
+      showModuleState(view, "Choisis un serveur en haut de la page pour accéder à ses réglages.");
       return;
     }
     showModuleState(view, "Chargement des réglages…");
@@ -1135,6 +1136,7 @@
       settings = {...next, channels: next.channels || [], categories: next.categories || [], roles: next.roles || [],
         panels: next.panels || [], selfRoles: next.selfRoles || [], social: next.social || []};
       view[2](settings, panel);
+      unsaved.clear();
       for (const element of view[1]) element.hidden = false;
       showModuleState(view, "");
       if (section === "honeypot" && focusCaptcha) { focusCaptcha = false; byId("captcha-settings").focus(); }
@@ -1145,9 +1147,7 @@
   }
 
   for (const name of ["tickets", "members", "logs", "social", "self-roles", "honeypot"]) {
-    byId(name + "-tab").addEventListener("click", () => perform(async () => {
-      section = name;
-      showSection(section);
+    byId(name + "-tab").addEventListener("click", () => openSection(name, async () => {
       await loadServerList();
       await loadSettings();
     }));
@@ -1168,24 +1168,24 @@
       const values = Object.fromEntries(["panel", "channel", "category", "archive", "message", "mode"]
         .map(key => [key, select(tickets, key).value]));
       values.adminRoles = staffPicker.values();
-      if (!values.adminRoles.length) throw new Error("Choisissez au moins un rôle admin pour ce panneau.");
+      if (!values.adminRoles.length) throw new Error("Choisis au moins un rôle admin pour ce panneau.");
       if (values.mode === "menu") {
         const choices = motiveValues();
         const motives = choices.map(value => value.label.trim());
         if (motives.some(value => !value) || new Set(motives).size !== motives.length) {
-          throw new Error("Remplissez chaque motif avec un intitulé différent.");
+          throw new Error("Remplis chaque motif avec un intitulé différent.");
         }
         values.motifs = motives.join("\n");
         values.motifRoles = choices.map(value => value.roles);
       }
       const name = select(tickets, "channel").selectedOptions[0]?.textContent;
-      if (!name || !values.channel) throw new Error("Choisissez un salon pour le panneau.");
+      if (!name || !values.channel) throw new Error("Choisis un salon pour le panneau.");
       const access = `\n\n${values.adminRoles.length} rôle(s) admin. Rôles lecteurs associés à ${values.motifRoles?.filter(ids => ids.length).length || 0} motif(s).`;
-      if (!window.confirm(`${values.panel ? "Mettre à jour" : "Publier"} le panneau dans #${name} ?${access}`)) return;
+      if (!await ask(`${values.panel ? "Mettre à jour" : "Publier"} le panneau dans #${name} ?${access}`)) return;
       const result = await request(`/mxrp/api/configuration/${guild}/tickets`, values);
       if (guild !== server.value) return;
       await loadSettings(result.id);
-      notice(values.panel ? "Panneau mis à jour." : "Panneau publié sur Discord.");
+      notice(values.panel ? "Panneau mis à jour." : "Panneau publié sur Discord.", "success");
     });
   });
 
@@ -1204,7 +1204,7 @@
       if (guild !== server.value || section !== "honeypot") return;
       settings.members = saved;
       byId("captcha-settings").elements.captcha.checked = saved.captcha === true;
-      notice("Réglage CAPTCHA enregistré.");
+      notice("Réglage CAPTCHA enregistré.", "success");
     });
   });
   members.addEventListener("submit", event => {
@@ -1222,7 +1222,7 @@
       if (guild !== server.value) return;
       settings.members = saved;
       memberFields(saved);
-      notice(saved.available ? "Réglages d’accueil et de départ enregistrés." : "Réglages enregistrés. Discord doit encore autoriser les événements membres.");
+      notice(saved.available ? "Réglages d’accueil et de départ enregistrés." : "Réglages enregistrés. Discord doit encore autoriser les événements membres.", "success");
     });
   });
   logs.addEventListener("submit", event => {
@@ -1241,19 +1241,19 @@
       if (guild !== server.value) return;
       settings.logs = saved;
       logFields(saved);
-      notice(saved.enabled ? "Configuration des logs enregistrée." : "Logs désactivés sur ce serveur.");
+      notice(saved.enabled ? "Configuration des logs enregistrée." : "Logs désactivés sur ce serveur.", "success");
     });
   });
   byId("social-new").addEventListener("click", () => editSocial());
   byId("social-remove").addEventListener("click", () => perform(async () => {
     const guild = server.value;
     const source = socialEditing;
-    if (!source || !window.confirm(`Arrêter le suivi de « ${source.label} » ?`)) return;
+    if (!source || !await ask(`Arrêter le suivi de « ${source.label} » ?`)) return;
     const result = await request(`/mxrp/api/configuration/${guild}/social`, {id: source.id, action: "remove"});
     if (guild !== server.value) return;
     settings.social = result;
     socialFields(result);
-    notice("Compte retiré.");
+    notice("Compte retiré.", "success");
   }));
   select(socialForm, "platform").addEventListener("change", socialProvider);
   socialForm.addEventListener("submit", event => {
@@ -1271,7 +1271,7 @@
       settings.social = result;
       const saved = body.id ? result.find(source => source.id === body.id) : result.at(-1);
       socialFields(result, addAnother ? undefined : saved?.id);
-      notice(saved?.ready ? "Compte enregistré." : "Compte enregistré. Complétez ses identifiants pour activer la surveillance.");
+      notice(saved?.ready ? "Compte enregistré." : "Compte enregistré. Complète ses identifiants pour activer la surveillance.", "success");
     });
   });
 })();

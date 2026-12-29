@@ -11,30 +11,11 @@ let targetRequest = 0;
 let editorColors = {};
 const publicationFields = ['staff','moderationCategory','moderationChannel','ticketCategory','ticketArchive','ticketPanel','rolePanel','rulesChannel','motives','selfRoles','ticketMessage','rulesMessage','entryRole','staffCommands','staffMessage'];
 const guild = () => byId('server').value;
-const notify = (text, error = false) => {
-  const box = byId('notice');
-  box.textContent = text;
-  box.hidden = !text;
-};
+const notify = (text, error = false) => notice(text, error ? 'error' : 'success');
 const lines = value => value.split(/\r?\n/).map(entry => entry.trim()).filter(Boolean);
 const names = { avertir: 'Avertissement', timeout: 'Timeout', 'lever-timeout': 'Fin du timeout', expulser: 'Expulsion', bannir: 'Bannissement', debannir: 'Débannissement', nettoyer: 'Nettoyage' };
 
-async function api(path, body) {
-  const options = { headers: { ...botProfileHeaders }, cache: 'no-store', credentials: 'same-origin' };
-  if (body !== undefined) {
-    options.method = 'POST';
-    options.headers['Content-Type'] = 'application/json';
-    options.body = JSON.stringify(body);
-  }
-  const response = await fetch('/api/' + path, options);
-  const result = await response.json();
-  if (!response.ok) {
-    const error = new Error(result.error || 'Action impossible.');
-    error.status = response.status;
-    throw error;
-  }
-  return result;
-}
+const api = (path, body) => request('/api/' + path, body);
 
 function controls() {
   document.querySelectorAll('.requires-server').forEach(button => { button.disabled = pending || !guild(); });
@@ -60,16 +41,26 @@ function controls() {
   else note.textContent = 'Le bouton ouvre un aperçu à confirmer avant de modifier le serveur.';
 }
 
-async function run(task) {
-  if (pending) return;
+let queued = null;
+async function run(task, background = false) {
+  if (pending) {
+    if (background) queued = task;
+    return;
+  }
   pending = true;
   controls();
-  notify('Opération en cours…');
+  if (!background) notice('Opération en cours…', 'busy');
   try {
     const message = await task();
-    notify(message || '');
+    if (message || !background) notify(message || '');
   } catch (error) { notify(error.message, true); }
-  finally { pending = false; controls(); }
+  finally {
+    pending = false;
+    controls();
+    const next = queued;
+    queued = null;
+    if (next) void run(next, true);
+  }
 }
 
 function options(id, values, placeholder, preferred = byId(id).value) {
@@ -340,9 +331,19 @@ function renderDetails(value) {
   options('staff', (details?.roles || []).filter(role => !role.managed && role.id !== guild()).map(role => [role.id, role.name]), 'Choisir un rôle', details?.staff || '');
   const list = byId('journal');
   list.replaceChildren();
+  const serious = ['expulser', 'bannir'], warnings = ['avertir', 'timeout', 'nettoyer'];
+  const who = id => /^\d{16,22}$/.test(id || '') ? (channels.find(channel => channel.id === id)?.name.replace(/^/, '#') || 'ID ' + id) : id;
   for (const log of details?.journal || []) {
-    const item = document.createElement('li');
-    item.textContent = [new Date(log.date).toLocaleString('fr-FR'), names[log.action] || log.action, log.target, log.actor, log.reason].filter(Boolean).join(' · ');
+    const item = element('li', '', 'journal-entry');
+    const badge = element('span', uiText(names[log.action] || log.action), 'journal-action');
+    badge.dataset.level = serious.includes(log.action) ? 'danger' : warnings.includes(log.action) ? 'warn' : 'calm';
+    const text = element('div', '');
+    text.append(element('strong', who(log.target)));
+    if (log.reason) text.append(element('span', log.reason));
+    const date = element('time', new Date(log.date).toLocaleString(document.documentElement.lang, {dateStyle: 'short', timeStyle: 'short'}));
+    const meta = element('div', '', 'journal-meta');
+    meta.append(date, element('span', uiText('Par') + ' ' + who(log.actor)));
+    item.append(badge, text, meta);
     list.append(item);
   }
   if (!list.children.length) {
@@ -369,7 +370,7 @@ async function loadDetails() {
 }
 
 function post(path, values) { return api(path, { ...values, guild: guild() }); }
-function confirmation(label) { return window.confirm(label + '\nServeur : ' + byId('server').selectedOptions[0]?.textContent); }
+function confirmation(label, accept) { return ask(label + '\n' + uiText('Serveur') + ' : ' + byId('server').selectedOptions[0]?.textContent, {accept, danger: true}); }
 function form(id, handler) {
   byId(id).addEventListener('submit', event => { event.preventDefault(); run(handler); });
 }
@@ -377,8 +378,8 @@ function form(id, handler) {
 form('bot-token', async () => {
   const box = byId('bot-secret');
   const feedback = byId('bot-token-result');
-  if (configuredToken && (!replacingToken || !window.confirm(uiText("Confirmer le remplacement du jeton de ce bot ?")
-      + "\n" + byId("active-bot-name").textContent))) return;
+  if (configuredToken && (!replacingToken || !await ask(uiText("Confirmer le remplacement du jeton de ce bot ?")
+      + "\n" + byId("active-bot-name").textContent, {accept: "Remplacer"}))) return;
   feedback.textContent = 'Vérification auprès de Discord…';
   let verified;
   try {
@@ -495,14 +496,14 @@ form('action', async () => {
   const action = byId('action-type').value;
   const target = memberMatch?.id || typedMemberId();
   if (!target) throw new Error('Choisis un membre dans les résultats, ou colle sa mention Discord ou son identifiant.');
-  if (!confirmation(names[action] + ' · ' + (memberMatch ? memberMatch.display + ' (@' + memberMatch.username + ')' : target))) return;
+  if (!await confirmation(names[action] + ' · ' + (memberMatch ? memberMatch.display + ' (@' + memberMatch.username + ')' : target), names[action])) return;
   await post('moderate', { action, target, reason: byId('reason').value, minutes: +byId('minutes').value });
   await loadDetails();
   return 'Action enregistrée.';
 });
 form('purge', async () => {
   const count = +byId('count').value;
-  if (!confirmation('Supprimer jusqu’à ' + count + ' messages récents ?')) return;
+  if (!await confirmation('Supprimer jusqu’à ' + count + ' messages récents ?', 'Supprimer')) return;
   const result = await post('purge', { channel: byId('purge-channel').value, count });
   await loadDetails();
   return result.deleted + ' message(s) supprimé(s).';
@@ -555,10 +556,10 @@ let nativeView = null;
 document.addEventListener('host:section', event => {
   nativeView = event.detail;
   if (replacingToken && nativeView !== 'host-settings') showTokenReplacement(false);
-  if (nativeViews.includes(nativeView)) run(connect);
+  if (nativeViews.includes(nativeView)) run(connect, true);
 });
 document.addEventListener('host:authenticated', () => {
-  if (nativeViews.includes(nativeView)) run(connect);
+  if (nativeViews.includes(nativeView)) run(connect, true);
 });
 byId('server').addEventListener('change', () => {
   if (nativeViews.includes(nativeView) && nativeView !== 'host-settings') loadDetails().then(controls).catch(error => notify(error.message, true));
@@ -610,7 +611,7 @@ byId('template-new').onclick = () => {
 };
 byId('delete-template').onclick = () => run(async () => {
   const modelKey = byId('templates').value;
-  if (!window.confirm('Supprimer le modèle « ' + models[modelKey].name + ' » ?')) return;
+  if (!await ask('Supprimer le modèle « ' + models[modelKey].name + ' » ?', {accept: 'Supprimer', danger: true})) return;
   await api('template-delete', { key: modelKey });
   await loadTemplates();
   if (byId('template-key').value === modelKey) {
@@ -649,7 +650,7 @@ async function loadModerationTargets() {
   } catch (error) {
     if (version === targetRequest) {
       options('template-moderation', [], placeholder, '');
-      notify(error.message);
+      notify(error.message, true);
     }
   } finally {
     if (version === targetRequest) {
@@ -677,7 +678,7 @@ byId('server').addEventListener('change', () => {
 byId('apply').onclick = () => {
   if (!guild()) {
     byId('server').focus();
-    notify('Choisis le serveur Discord avant d’appliquer le modèle.');
+    notify('Choisis le serveur Discord avant d’appliquer le modèle.', true);
     return;
   }
   return run(() => previewDeployment(false));

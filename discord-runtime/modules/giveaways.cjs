@@ -10,7 +10,7 @@ function registerGiveaways(client, {read, save, directory}) {
   const deleting = new Set();
   let timer;
   const retryAfter = new Map();
-  const fail = message => Object.assign(new Error(message), {status: 400});
+  const fail = message => Object.assign(new Error(message), {status: 400, publicMessage: message});
   const update = entry => {
     const next = {...entries, [entry.id]: entry};
     save(file, next);

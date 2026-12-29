@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import java.util.zip.ZipInputStream;
 
 final class DiscordEngine {
-    private static final String VERSION = "01639";
+    private static final String VERSION = "01640";
     private final Context app;
     private final android.content.SharedPreferences prefs;
     private final File home, runtime, panel;
@@ -80,6 +80,16 @@ final class DiscordEngine {
             }
         }
         Files.createFile(installed.toPath());
+        // Each version unpacks its own copy. Remove the previous ones to free the phone's storage.
+        File[] folders = runtime.getParentFile().listFiles((parent, name) -> name.startsWith("runtime-") && !name.equals(runtime.getName()));
+        if (folders != null) for (File folder : folders) deleteTree(folder);
+    }
+    private static void deleteTree(File target) {
+        if (!Files.isSymbolicLink(target.toPath())) {
+            File[] children = target.listFiles();
+            if (children != null) for (File child : children) deleteTree(child);
+        }
+        if (!target.delete()) android.util.Log.w("MXRPHost", "Ancien moteur non supprimé : " + target.getName());
     }
     private void launch() {
         if (closed || liveProcess()) return;

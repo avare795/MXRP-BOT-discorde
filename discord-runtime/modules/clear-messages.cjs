@@ -144,7 +144,7 @@ function registerClearMessages(client, canUse) {
       job.cancelled = true;
       return await interaction.reply({content: "Arrêt demandé. Les suppressions déjà effectuées sont définitives.", flags: MessageFlags.Ephemeral});
     }
-    if (job.running || !["confirm", "cancel"].includes(action)) return;
+    if (job.running || !["confirm", "cancel"].includes(action)) return await interaction.deferUpdate();
     if (action === "cancel") {
       requests.delete(id);
       return await interaction.update({content: "Nettoyage annulé.", components: []});

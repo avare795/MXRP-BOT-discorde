@@ -17,15 +17,15 @@ async function buttonEmoji(guild, value) {
   if (id) {
     const entry = await guild.emojis.fetch(id).catch(() => null);
     if (entry?.available) return {id: entry.id, name: entry.name, animated: entry.animated};
-    throw problem("Choisissez un emoji personnalisé disponible sur ce serveur.");
+    throw problem("Choisis un emoji personnalisé disponible sur ce serveur.");
   }
-  throw problem("Saisissez un seul emoji par bouton ou collez son code Discord complet.");
+  throw problem("Saisis un seul emoji par bouton ou colle son code Discord complet.");
 }
 
 function roleRestriction(guild, role, bot) {
   if (!role || role.id === guild.id || role.managed) return "Rôle géré automatiquement ou indisponible";
   if (!bot?.permissions.has(P.ManageRoles)) return "MXRP a besoin de la permission Gérer les rôles";
-  if (bot.roles.highest.comparePositionTo(role) <= 0) return "Placez ce rôle sous celui de MXRP dans Discord";
+  if (bot.roles.highest.comparePositionTo(role) <= 0) return "Place ce rôle sous celui de MXRP dans Discord";
   if (role.permissions.any(restricted)) return "Ce rôle possède des droits de gestion ou de modération";
   return "";
 }
@@ -41,7 +41,7 @@ function registerSelfRoles(client, {read, save, directory, captchaEnabled = () =
     const panel = panels[id];
     if (!panel || panel.guild !== guild.id) throw problem("Ce panneau de rôles est introuvable.");
     if (panel.acceptance && !confirmAcceptance)
-      throw problem("Confirmez la suppression du règlement obligatoire. Les nouveaux membres auront besoin d’un nouveau panneau pour accéder aux salons.");
+      throw problem("Confirme la suppression du règlement obligatoire. Les nouveaux membres auront besoin d’un nouveau panneau pour accéder aux salons.");
     try {
       const channel = await guild.channels.fetch(panel.channel);
       const message = await channel.messages.fetch(panel.message);
@@ -49,7 +49,7 @@ function registerSelfRoles(client, {read, save, directory, captchaEnabled = () =
       await message.delete();
     } catch (error) {
       if (error.code !== 10003 && error.code !== 10008) {
-        if ([50001, 50013].includes(error.code)) throw problem("Discord refuse la suppression. Vérifiez l’accès du bot au salon du panneau.");
+        if ([50001, 50013].includes(error.code)) throw problem("Discord refuse la suppression. Vérifie l’accès du bot au salon du panneau.");
         throw error;
       }
     }
@@ -85,11 +85,11 @@ function registerSelfRoles(client, {read, save, directory, captchaEnabled = () =
     }
     const prior = body.panel ? panels[body.panel] : null;
     if (body.panel && (!prior || prior.guild !== guild.id || prior.channel !== channel.id)) {
-      throw problem("Sélectionnez un panneau de ce serveur dans son salon d’origine.");
+      throw problem("Sélectionne un panneau de ce serveur dans son salon d’origine.");
     }
     let previous = prior ? await channel.messages.fetch(prior.message).catch(error => {
       if (error.code === 10008 && templateKey) return null;
-      if (error.code === 10008) throw problem("Le panneau a été supprimé de Discord. Publiez un nouveau panneau.");
+      if (error.code === 10008) throw problem("Le panneau a été supprimé de Discord. Publie un nouveau panneau.");
       throw error;
     }) : null;
     if (prior && !previous && templateKey) {
@@ -108,7 +108,7 @@ function registerSelfRoles(client, {read, save, directory, captchaEnabled = () =
     }
     const text = clean(body.text);
     if (!text || text.length > 1500 || !Array.isArray(body.choices) || !body.choices.length || body.choices.length > 10) {
-      throw problem("Écrivez le texte du panneau et choisissez entre 1 et 10 rôles.");
+      throw problem("Écris le texte du panneau et choisis entre 1 et 10 rôles.");
     }
     const bot = await guild.members.fetchMe({force: true});
     const ids = new Set();

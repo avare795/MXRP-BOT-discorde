@@ -6,20 +6,21 @@ final class ModerationPanel {
     static final String PREFIX = "mxrp-staff:";
 
     enum Action {
-        WARN("avertir", "Avertir", 1L << 40),
-        TIMEOUT("timeout", "Mettre en timeout", 1L << 40),
-        UNTIMEOUT("lever-timeout", "Lever le timeout", 1L << 40),
-        KICK("expulser", "Expulser", 2),
-        BAN("bannir", "Bannir", 4),
-        UNBAN("debannir", "Débannir", 4),
-        CLEAN("nettoyer", "Nettoyer des messages", 8192);
+        WARN("avertir", "Avertir", "⚠️", 1L << 40),
+        TIMEOUT("timeout", "Mettre en timeout", "⏳", 1L << 40),
+        UNTIMEOUT("lever-timeout", "Lever le timeout", "🔊", 1L << 40),
+        KICK("expulser", "Expulser", "👢", 2),
+        BAN("bannir", "Bannir", "⛔", 4),
+        UNBAN("debannir", "Débannir", "🔓", 4),
+        CLEAN("nettoyer", "Nettoyer des messages", "🧹", 8192);
 
-        final String key, label;
+        final String key, label, emoji;
         final long permission;
 
-        Action(String key, String label, long permission) {
+        Action(String key, String label, String emoji, long permission) {
             this.key = key;
             this.label = label;
+            this.emoji = emoji;
             this.permission = permission;
         }
 
@@ -33,7 +34,7 @@ final class ModerationPanel {
 
     private static JSONObject button(Action action) throws JSONException {
         return Discord.obj("type", 2, "style", action.confirmation() ? 4 : 2,
-            "custom_id", PREFIX + action.key, "label", action.label);
+            "custom_id", PREFIX + action.key, "label", action.label, "emoji", Discord.obj("name", action.emoji));
     }
 
     private static JSONObject row(JSONObject... components) throws JSONException {

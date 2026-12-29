@@ -12,8 +12,8 @@ const warning = [
   "The 🚫 reaction is a warning marker. Only posting a message triggers this trap.",
   "",
   "🚫 **SALON PIÈGE ANTI-SPAM — NE PAS PUBLIER NI RÉAGIR**",
-  "Ce salon sert à détecter le spam. N’y publiez aucun message et ne cliquez pas sur la réaction 🚫.",
-  "Publier ici peut entraîner votre expulsion et la suppression de vos messages des 3 dernières heures dans les salons que MXRP peut modérer.",
+  "Ce salon sert à détecter le spam. N’y publie aucun message et ne clique pas sur la réaction 🚫.",
+  "Publier ici peut entraîner ton expulsion et la suppression de tes messages des 3 dernières heures dans les salons que MXRP peut modérer.",
   "La réaction 🚫 sert d’avertissement. Seule la publication d’un message déclenche le piège.",
 ].join("\n");
 
@@ -97,7 +97,7 @@ function registerHoneypot(client, {read, save, directory, imageAccess = false, l
   const status = id => ({channel: "", enabled: false, imageEnabled: false, ...guilds[id], imageAccess});
 
   async function configure(guild, body) {
-    if (typeof body.enabled !== "boolean") throw problem("Choisissez si le salon piège doit être actif.");
+    if (typeof body.enabled !== "boolean") throw problem("Choisis si le salon piège doit être actif.");
     let channel = typeof body.channel === "string" && /^\d{16,22}$/.test(body.channel) ? body.channel : "";
     const imageEnabled = body.imageEnabled === true;
     if (imageEnabled && (!imageAccess || !(await guild.members.fetchMe()).permissions.has(P.KickMembers))) {
@@ -114,10 +114,10 @@ function registerHoneypot(client, {read, save, directory, imageAccess = false, l
           topic: "Do not post · Ne pas publier · Anti-spam trap"});
         channel = target.id;
       } else {
-        if (!channel) throw problem("Choisissez un salon réservé au piège.");
+        if (!channel) throw problem("Choisis un salon réservé au piège.");
         target = await guild.channels.fetch(channel);
       }
-      if (target?.type !== ChannelType.GuildText) throw problem("Choisissez un salon textuel réservé au piège.");
+      if (target?.type !== ChannelType.GuildText) throw problem("Choisis un salon textuel réservé au piège.");
       if (!target.permissionsFor(bot)?.has(canClean) || !bot.permissions.has(P.KickMembers)) {
         throw problem("MXRP doit pouvoir lire et supprimer les messages du salon piège et expulser des membres.");
       }
@@ -167,6 +167,8 @@ function registerHoneypot(client, {read, save, directory, imageAccess = false, l
     try {
       const [member, bot] = await Promise.all([guild.members.fetch({user, force: true}), guild.members.fetchMe({force: true})]);
       if (!member.kickable || member.permissions.any([P.Administrator, P.ManageGuild, P.KickMembers])) return;
+      // Kick first so the spammer cannot keep posting while the history is cleaned.
+      await member.kick(trap ? "Publication dans le salon piège MXRP" : "Arnaque crypto détectée dans des images par MXRP");
       const cutoff = message.createdTimestamp - windowMs;
       let count = 0;
       let failures = 0;
@@ -183,9 +185,8 @@ function registerHoneypot(client, {read, save, directory, imageAccess = false, l
         failures++;
         console.warn("Honeypot MXRP, liste des salons", guild.id, error.code || error.name);
       }
-      await member.kick(trap ? "Publication dans le salon piège MXRP" : "Arnaque crypto détectée dans des images par MXRP");
       log(guild.id, "automod", trap ? "Salon piège déclenché" : "Arnaque crypto détectée",
-        `<@${user}> · Expulsé · ${count} message(s) supprimé(s)`, message.channelId);
+        `<@${user}> · Expulsé · ${count} message(s) supprimé(s)${failures ? ` · ${failures} salon(s) non nettoyé(s)` : ""}`, message.channelId);
       console.log("Honeypot MXRP", guild.id, user, "expulsé", count, "message(s) supprimé(s)", failures, "échec(s)");
     } catch (error) {
       console.warn("Honeypot MXRP, action incomplète", guild.id, error.code || error.name);

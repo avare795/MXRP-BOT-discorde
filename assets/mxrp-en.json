@@ -22,7 +22,7 @@
   "Mot de passe du tableau de bord": "Dashboard password",
   "Se connecter": "Sign in",
   "Créer le mot de passe": "Set password",
-  "Enregistrez le mot de passe dans l’application MXRP Host.": "Set the password in the MXRP phone app.",
+  "Enregistre le mot de passe dans l’application MXRP Host.": "Set the password in the MXRP phone app.",
   "Serveur": "Server",
   "Serveur Discord": "Discord server",
   "Choisir un serveur": "Select a server",
@@ -204,5 +204,18 @@
   "Élevé": "Severe",
   "Critique": "Critical",
   "Urgence": "Emergency",
-  "Arrêt imminent": "Shutdown imminent"
+  "Arrêt imminent": "Shutdown imminent",
+  "Ne pas filtrer le staff": "Do not filter staff",
+  "Propriétaire et membres qui peuvent gérer le serveur ou les messages": "Owner and members who can manage the server or messages",
+  "Confirmer": "Confirm",
+  "Abandonner": "Discard",
+  "Des modifications ne sont pas enregistrées. Les abandonner ?": "You have unsaved changes. Discard them?",
+  "Aperçu dans Discord": "Preview in Discord",
+  "Accès rapides": "Quick access",
+  "Actualiser les serveurs": "Refresh servers",
+  "Ajouter un autre téléphone": "Add another phone",
+  "Facultatif, 8 Mo max.": "Optional, 8 MB max.",
+  "Par": "By",
+  "Opération en cours…": "Working…",
+  "Le téléphone MXRP ne répond pas. Vérifie qu’il est allumé, que l’hébergement est actif et que tu es sur le même Wi-Fi.": "The MXRP phone is not responding. Check that it is on, that hosting is running and that you are on the same Wi-Fi."
 }

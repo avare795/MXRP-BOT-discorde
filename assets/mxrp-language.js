@@ -13,7 +13,10 @@ function preferredPanelLanguage(field, selector) {
   const pending = localStorage.getItem(pendingLanguageKey(field));
   if (valid(pending)) return pending;
   if (valid(saved)) return saved;
-  if (!valid(local)) return "en";
+  if (!valid(local)) {
+    const browser = navigator.language.slice(0, 2).toLowerCase();
+    return valid(browser) ? browser : "en";
+  }
   localStorage.setItem(pendingLanguageKey(field), local);
   return local;
 }

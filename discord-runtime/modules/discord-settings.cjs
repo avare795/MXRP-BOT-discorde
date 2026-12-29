@@ -18,7 +18,7 @@ const note = message => Object.assign(new Error(message), {publicMessage: messag
 const cut = (value, max = 100) => String(value || "").slice(0, max);
 const row = (...components) => ({type: 1, components});
 const menu = (id, placeholder, options) => row({type: 3, custom_id: id, placeholder,
-  options: options.map(({value, label, description}) => ({value, label: cut(label) || "Sans titre", ...(description ? {description: cut(description)} : {})}))});
+  options: options.map(({value, label, description, emoji}) => ({value, ...(emoji ? {emoji: {name: emoji}} : {}), label: cut(label) || "Sans titre", ...(description ? {description: cut(description)} : {})}))});
 const button = (id, label, style = 2, disabled = false) => ({type: 2, custom_id: id, label, style, disabled});
 const selectTypes = {user: 5, role: 6, channel: 8};
 const messageTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread];
@@ -131,7 +131,7 @@ async function publishMessage(client, session, interaction, canUse) {
   const image = draft.image.trim();
   if (!content && !image && !session.file) throw note("Écris un message ou ajoute une image.");
   if (image) {
-    const url = URL.parse(image);
+    const url = URL.canParse(image) ? new URL(image) : null;
     if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) throw note("Indique un lien HTTP ou HTTPS valide pour l’image.");
   }
   const destinations = await prepareTargets(client, session, interaction, canUse);
@@ -165,12 +165,24 @@ function registerDiscordSettings(client, directory, canUse) {
   const fields = session => spec(session).fields(session.draft, session.state);
   const update = (interaction, content, components) => interaction.editReply({content, components, ...quiet});
 
-  function home(session, interaction, message = "") {
+  function sectionState(entry, state) {
+    if (!state || entry.entities) return entry.hint;
+    try {
+      const {enabled, paused} = entry.load(state);
+      if (typeof paused === "boolean") return `${paused ? "En pause" : "Ouverte"} · ${entry.hint}`;
+      return typeof enabled === "boolean" ? `${enabled ? "Activé" : "Désactivé"} · ${entry.hint}` : entry.hint;
+    } catch { return entry.hint; }
+  }
+
+  async function home(session, interaction, message = "") {
     session.section = "";
     session.draft = null;
     session.confirm = null;
-    return update(interaction, [message, "**Réglages MXRP de ce serveur**", "Choisis une fonction à configurer."].filter(Boolean).join("\n"),
-      [menu(ui(session, "section"), "Choisir une fonction", Object.entries(sections).map(([value, entry]) => ({value, label: entry.title})))]);
+    const state = await bridge(socket, session.guild).catch(() => null);
+    return update(interaction, [message, "## ⚙️ Réglages MXRP", "Choisis une fonction dans la liste. Tu es seul à voir ce menu, il expire après 12 minutes sans action."].filter(Boolean).join("\n"),
+      [menu(ui(session, "section"), "Choisir une fonction", Object.entries(sections).map(([value, entry]) => ({
+        value, label: entry.title, emoji: entry.emoji, description: sectionState(entry, state),
+      })))]);
   }
 
   function entityPage(session, interaction, page) {
@@ -178,7 +190,7 @@ function registerDiscordSettings(client, directory, canUse) {
     const options = section.entities(session.state);
     const pages = Math.max(1, Math.ceil(options.length / 24));
     page = Math.max(0, Math.min(page, pages - 1));
-    return update(interaction, `**${section.title}**\nChoisis un élément à modifier ou crée-en un.\nPage ${page + 1}/${pages}`,
+    return update(interaction, `## ${section.emoji} ${section.title}\nChoisis un élément à modifier ou crée-en un.\nPage ${page + 1}/${pages}`,
       [menu(ui(session, "entity"), "Choisir un élément", [{label: "Ajouter un nouvel élément", value: "new"}, ...options.slice(page * 24, page * 24 + 24)]),
         row(button(ui(session, `entities:${page - 1}`), "Précédent", 2, page === 0),
           button(ui(session, `entities:${page + 1}`), "Suivant", 2, page + 1 >= pages), button(ui(session, "home"), "Menu"))]);
@@ -210,7 +222,7 @@ function registerDiscordSettings(client, directory, canUse) {
     if (section.remove?.(session.draft)) actions.push(button(ui(session, "review:remove"), "Retirer", 4));
     if (list.length && !section.readOnly) actions.push(button(ui(session, "review:save"), section.saveLabel || "Enregistrer", 3));
     components.push(row(...actions));
-    const content = [status, `**${section.title}**`, section.note, total > 1 ? `Page ${page + 1}/${total}` : "",
+    const content = [status, `## ${section.emoji} ${section.title}`, section.note, total > 1 ? `Page ${page + 1}/${total}` : "",
       section.readOnly ? session.draft.links.join("\n") || "Aucun panneau publié." : "",
       session.section === "message" && session.file ? `Pièce jointe · ${cut(session.file.name, 100)}` : "",
       list.length ? "Choisis un réglage dans la liste, puis enregistre." : ""].filter(Boolean).join("\n");
